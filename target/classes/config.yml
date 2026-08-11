@@ -17,7 +17,7 @@ red-envelope:
   # 最大红包数量
   max-count: 100
 
-# 手续费设置
+# 手续费设置（创建红包时收取）
 fee:
   # 是否启用手续费
   enabled: true
@@ -25,6 +25,25 @@ fee:
   percentage: 0.05
   # 最低手续费
   min-fee: 1.0
+
+# 税收设置（领取红包时收取）
+tax:
+  # 免税界限：红包总额小于此值则免税
+  # 默认：总额小于10000免税
+  threshold: 10000
+  # 税率：红包总额大于等于免税界限时，领取金额按此比例收税
+  # 默认：收2%的税
+  percentage: 0.02
+
+# 经济设置
+economy:
+  # 货币名称（当Vault未提供货币名时使用此默认值）
+  currency-name: "金币"
+
+# 提醒设置
+reminder:
+  # 红包创建后多少秒发送未领取提醒（默认60秒=1分钟）
+  delay-seconds: 60
 
 # GUI设置
 gui:
@@ -34,4 +53,4 @@ gui:
 # 广播消息设置
 broadcast:
   # 红包被领完的通知消息
-  envelope-completed: "&6&l🎉 红包通知 &r&7标题为 &e{name} &7的红包被领完了，&6{player} &7是手气王，领到了 &e{amount} &7金币！"
+  envelope-completed: "&6&l🎉 红包通知 &r&7标题为 &e{name} &7的红包被领完了，&6{player} &7是手气王，领到了 &e{amount} &7{currency}！"

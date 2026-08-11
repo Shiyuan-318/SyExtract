@@ -34,10 +34,33 @@ public class RedEnvelope {
         this.createTime = System.currentTimeMillis();
         this.expireTime = this.createTime + (expireHours * 60 * 60 * 1000);
         this.remainingCount = totalCount;
-        this.claimedPlayers = new HashSet<>();
+        this.claimedPlayers = new LinkedHashSet<>();
         this.claimedAmounts = new HashMap<>();
         this.amounts = generateRandomAmounts(totalAmount, totalCount);
         this.refunded = false;
+    }
+
+    /**
+     * 用于从存档加载红包数据时使用的构造方法，直接传入已生成的金额列表，避免重新生成
+     */
+    public RedEnvelope(UUID id, int numericId, UUID sender, String senderName, String name,
+                       double totalAmount, int totalCount, long createTime, long expireTime,
+                       List<Double> amounts, boolean refunded) {
+        this.id = id;
+        this.numericId = numericId;
+        this.shortId = String.valueOf(numericId);
+        this.sender = sender;
+        this.senderName = senderName;
+        this.name = name;
+        this.totalAmount = totalAmount;
+        this.totalCount = totalCount;
+        this.createTime = createTime;
+        this.expireTime = expireTime;
+        this.amounts = new ArrayList<>(amounts);
+        this.remainingCount = totalCount;
+        this.claimedPlayers = new LinkedHashSet<>();
+        this.claimedAmounts = new HashMap<>();
+        this.refunded = refunded;
     }
 
     public static void setNextId(int id) {
@@ -52,22 +75,60 @@ public class RedEnvelope {
         return numericId;
     }
 
+    /**
+     * 使用"切线法"生成红包金额，保证每个人获得的金额分布完全均匀，不存在先领多/后领少的问题。
+     * 原理：在 [0, total] 区间内随机生成 count-1 个切点，排序后相邻切点之差即为各份金额。
+     * 这种方法产生的金额服从对称 Dirichlet 分布，每份金额的边缘分布完全相同。
+     */
     private List<Double> generateRandomAmounts(double total, int count) {
         List<Double> result = new ArrayList<>();
+        if (count <= 1) {
+            result.add(Math.round(total * 100.0) / 100.0);
+            return result;
+        }
+
         Random random = new Random();
-        
-        double remaining = total;
+
+        // 生成 count-1 个随机切点
+        List<Double> cuts = new ArrayList<>();
         for (int i = 0; i < count - 1; i++) {
-            double max = remaining * 2 / (count - i);
-            double amount = random.nextDouble() * max;
+            cuts.add(random.nextDouble() * total);
+        }
+        Collections.sort(cuts);
+
+        // 相邻切点之差即为各份金额
+        double prev = 0;
+        double sum = 0;
+        for (double cut : cuts) {
+            double amount = cut - prev;
             amount = Math.round(amount * 100.0) / 100.0;
             if (amount < 0.01) amount = 0.01;
             result.add(amount);
-            remaining -= amount;
+            sum += amount;
+            prev = cut;
         }
-        remaining = Math.round(remaining * 100.0) / 100.0;
-        result.add(remaining);
-        
+        double lastAmount = total - prev;
+        lastAmount = Math.round(lastAmount * 100.0) / 100.0;
+        if (lastAmount < 0.01) lastAmount = 0.01;
+        result.add(lastAmount);
+        sum += lastAmount;
+
+        // 修正四舍五入导致的误差，将差额加到最大的一份上
+        double diff = Math.round((total - sum) * 100.0) / 100.0;
+        if (Math.abs(diff) >= 0.01) {
+            int maxIdx = 0;
+            for (int i = 1; i < result.size(); i++) {
+                if (result.get(i) > result.get(maxIdx)) {
+                    maxIdx = i;
+                }
+            }
+            double adjusted = Math.round((result.get(maxIdx) + diff) * 100.0) / 100.0;
+            if (adjusted >= 0.01) {
+                result.set(maxIdx, adjusted);
+            }
+        }
+
+        // 打乱顺序，使得领取顺序与金额大小无关
         Collections.shuffle(result);
         return result;
     }
@@ -160,11 +221,18 @@ public class RedEnvelope {
     }
 
     public Set<UUID> getClaimedPlayers() {
-        return new HashSet<>(claimedPlayers);
+        return new LinkedHashSet<>(claimedPlayers);
     }
 
     public Map<UUID, Double> getClaimedAmounts() {
         return new HashMap<>(claimedAmounts);
+    }
+
+    /**
+     * 返回已生成的金额列表（用于存档保存）
+     */
+    public List<Double> getAmounts() {
+        return new ArrayList<>(amounts);
     }
 
     public LuckiestPlayerInfo getLuckiestPlayer() {

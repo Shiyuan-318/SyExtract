@@ -8,7 +8,8 @@ prefix: "&8[&cSyExtract&8] &r"
 # Success messages
 success:
   create: "&aSuccessfully created red envelope! ID: &e{id} &aDeducted: &e{amount} &a(Fee: &e{fee}&a)"
-  claim: "&aCongratulations! You claimed &e{sender}&a's red envelope and received &6{amount} &acoins!"
+  claim: "&aCongratulations! You claimed &e{sender}&a's red envelope and received &6{amount} &a{currency}!"
+  claim-with-tax: "&aCongratulations! You claimed &e{sender}&a's red envelope and received &6{amount} &a{currency} &7(tax {taxRate}%: &c{taxAmount} {currency}&7)"
   reload: "&aConfiguration reloaded successfully!"
   ban: "&aSuccessfully banned player &e{player}&a, expires: &c{expire}"
   unban: "&aSuccessfully unbanned player &e{player}"
@@ -34,6 +35,8 @@ error:
 info:
   refund: "&aYour red envelope &e{name} &ahas expired, unclaimed &6{amount} &acoins have been refunded!"
   no-envelopes-available: "&7No red envelopes available currently"
+  claimed-notify: "&e&l"{player}" &7claimed your &6"{name}" &7, received &a{amount} &7{currency}"
+  reminder: "&e[Red Envelope Reminder] &7Red envelope &6[{name}] &7is still unclaimed, &a&l[Click to Claim]"
   help:
     - "&6========== &cSyExtract &6=========="
     - "&e/sye create <name> <amount> <count> &7- Create a red envelope"
@@ -44,6 +47,15 @@ info:
     - "&e/sye unban <player> &7- Unban a player"
     - "&e/sye reload &7- Reload configuration"
     - "&6================================"
+
+# Chat input prompts
+input:
+  create-name: "&ePlease type the red envelope name in chat &7(type cancel to cancel)"
+  create-amount: "&ePlease enter the total amount &7(type cancel to cancel)"
+  create-count: "&ePlease enter the count &7(type cancel to cancel)"
+  cancelled: "&7Red envelope creation cancelled"
+  invalid-amount: "&cInvalid amount, please click the create button again"
+  invalid-count: "&cInvalid count, please click the create button again"
 
 # GUI texts
 gui:
@@ -66,13 +78,21 @@ gui:
     - "&7Expires: &c{expire}"
     - ""
     - "&eClick to claim!"
+  create-name: "&a&lCreate Red Envelope"
+  create-lore:
+    - "&eClick to create a new red envelope!"
+    - "&7Enter: name, amount, count"
+
+# BossBar progress bar text
+bossbar:
+  title: "&6&l🧧 {name} &7| &aRemaining: &f{remaining}&7/&f{total}"
 
 # Broadcast messages
 broadcast:
-  format: "&6&l🧧 Red Envelope! &e{sender} &7sent &6&l[{name}] &7Total: &a{amount} &7coins"
+  format: "&6&l🧧 Red Envelope! &e{sender} &7sent &6&l[{name}] &7Total: &a{amount} &7{currency}"
   click-text: "&a&l[Claim Now]"
   hover-text: "&eClick to claim!"
-  envelope-completed: "&6&l🎉 Red Envelope Alert &r&7The red envelope &e{name} &7has been fully claimed! &6{player} &7got the biggest share of &e{amount} &7coins!"
+  envelope-completed: "&6&l🎉 Red Envelope Alert &r&7The red envelope &e{name} &7has been fully claimed! &6{player} &7got the biggest share of &e{amount} &7{currency}!"
 
 # Command usage
 command:

@@ -8,7 +8,8 @@ prefix: "&8[&cSyExtract&8] &r"
 # 成功消息
 success:
   create: "&a成功创建红包! ID: &e{id} &a扣除金额: &e{amount} &a(含手续费: &e{fee}&a)"
-  claim: "&a恭喜! 你领取了 &e{sender} &a的红包, 获得 &6{amount} &a金币!"
+  claim: "&a恭喜! 你领取了 &e{sender} &a的红包, 获得 &6{amount} &a{currency}!"
+  claim-with-tax: "&a恭喜! 你领取了 &e{sender} &a的红包, 获得 &6{amount} &a{currency} &7(扣除{taxRate}%税: &c{taxAmount} {currency}&7)"
   reload: "&a配置重载成功!"
   ban: "&a成功封禁玩家 &e{player} &a, 到期时间: &c{expire}"
   unban: "&a成功解封玩家 &e{player}"
@@ -34,6 +35,8 @@ error:
 info:
   refund: "&a你的红包 &e{name} &a已过期, 未领取的 &6{amount} &a金币已原路返回!"
   no-envelopes-available: "&7当前没有可领取的红包"
+  claimed-notify: "&e&l"{player}" &7领取了你的 &6"{name}" &7, 获得 &a{amount} &7{currency}"
+  reminder: "&e[红包提醒] &7还有一个红包 &6[{name}] &7未领取，&a&l[点击领取]"
   help:
     - "&6========== &cSyExtract &6=========="
     - "&e/sye create <名称> <金额> <数量> &7- 创建红包"
@@ -44,6 +47,15 @@ info:
     - "&e/sye unban <玩家> &7- 解封玩家"
     - "&e/sye reload &7- 重载配置"
     - "&6================================"
+
+# 聊天输入提示
+input:
+  create-name: "&e请在聊天框输入红包名称 &7(输入 cancel 取消)"
+  create-amount: "&e请输入红包总金额 &7(输入 cancel 取消)"
+  create-count: "&e请输入红包个数 &7(输入 cancel 取消)"
+  cancelled: "&7已取消创建红包"
+  invalid-amount: "&c无效的金额，请重新点击创建按钮"
+  invalid-count: "&c无效的个数，请重新点击创建按钮"
 
 # GUI 文本
 gui:
@@ -66,13 +78,21 @@ gui:
     - "&7过期时间: &c{expire}"
     - ""
     - "&e点击领取红包!"
+  create-name: "&a&l创建红包"
+  create-lore:
+    - "&e点击创建一个新红包!"
+    - "&7依次输入: 名称、金额、个数"
+
+# BossBar 进度条文本
+bossbar:
+  title: "&6&l🧧 {name} &7| &a剩余: &f{remaining}&7/&f{total}"
 
 # 广播消息
 broadcast:
-  format: "&6&l🧧 红包来袭! &e{sender} &7发放了一个红包 &6&l[{name}] &7总金额: &a{amount} &7金币"
+  format: "&6&l🧧 红包来袭! &e{sender} &7发放了一个红包 &6&l[{name}] &7总金额: &a{amount} &7{currency}"
   click-text: "&a&l[立即领取]"
   hover-text: "&e点击领取红包!"
-  envelope-completed: "&6&l🎉 红包通知 &r&7标题为 &e{name} &7的红包被领完了，&6{player} &7是手气王，领到了 &e{amount} &7金币！"
+  envelope-completed: "&6&l🎉 红包通知 &r&7标题为 &e{name} &7的红包被领完了，&6{player} &7是手气王，领到了 &e{amount} &7{currency}！"
 
 # 命令用法
 command:

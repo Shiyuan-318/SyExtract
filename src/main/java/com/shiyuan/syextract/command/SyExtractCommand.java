@@ -1,10 +1,15 @@
 package com.shiyuan.syextract.command;
 
 import com.shiyuan.syextract.SyExtractPlugin;
+import com.shiyuan.syextract.manager.RedEnvelopeManager;
 import com.shiyuan.syextract.model.PlayerBan;
 import com.shiyuan.syextract.model.RedEnvelope;
 import com.shiyuan.syextract.util.MessageUtil;
 import com.shiyuan.syextract.util.TimeUtil;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -61,7 +66,7 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
 
         if (!plugin.getBanManager().canCreateEnvelope(player.getUniqueId())) {
             PlayerBan ban = plugin.getBanManager().getBan(player.getUniqueId());
-            sender.sendMessage(MessageUtil.getMessage("error.banned-create", 
+            sender.sendMessage(MessageUtil.getMessage("error.banned-create",
                 Map.of("expire", DATE_FORMAT.format(new Date(ban.getExpireTime())))));
             return;
         }
@@ -91,12 +96,12 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
             int minCount = plugin.getConfig().getInt("red-envelope.min-count", 1);
             int maxCount = plugin.getConfig().getInt("red-envelope.max-count", 100);
             if (count < minCount || count > maxCount) {
-                sender.sendMessage(MessageUtil.getMessage("error.invalid-count", 
+                sender.sendMessage(MessageUtil.getMessage("error.invalid-count",
                     Map.of("min", String.valueOf(minCount), "max", String.valueOf(maxCount))));
                 return;
             }
         } catch (NumberFormatException e) {
-            sender.sendMessage(MessageUtil.getMessage("error.invalid-count", 
+            sender.sendMessage(MessageUtil.getMessage("error.invalid-count",
                 Map.of("min", "1", "max", "100")));
             return;
         }
@@ -111,51 +116,31 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
         double totalCost = amount + fee;
 
         if (!plugin.getEconomyManager().hasEnough(player.getUniqueId(), totalCost)) {
-            sender.sendMessage(MessageUtil.getMessage("error.insufficient-balance", 
+            sender.sendMessage(MessageUtil.getMessage("error.insufficient-balance",
                 Map.of("amount", String.format("%.2f", totalCost))));
             return;
         }
 
         if (!plugin.getEconomyManager().withdraw(player.getUniqueId(), totalCost)) {
-            sender.sendMessage(MessageUtil.getMessage("error.insufficient-balance", 
+            sender.sendMessage(MessageUtil.getMessage("error.insufficient-balance",
                 Map.of("amount", String.format("%.2f", totalCost))));
             return;
         }
 
+        // createEnvelope 内部已处理广播和BossBar
         RedEnvelope envelope = plugin.getRedEnvelopeManager().createEnvelope(
-            player.getUniqueId(), 
-            player.getName(), 
-            name, 
-            amount, 
+            player.getUniqueId(),
+            player.getName(),
+            name,
+            amount,
             count
         );
 
-        sender.sendMessage(MessageUtil.getMessage("success.create", 
-            Map.of("amount", String.format("%.2f", amount), 
+        sender.sendMessage(MessageUtil.getMessage("success.create",
+            Map.of("amount", String.format("%.2f", amount),
                    "fee", String.format("%.2f", fee),
                    "total", String.format("%.2f", totalCost),
                    "id", envelope.getShortId())));
-
-        broadcastEnvelope(envelope);
-    }
-
-    private void broadcastEnvelope(RedEnvelope envelope) {
-        String broadcastFormat = MessageUtil.getRawMessage("broadcast.format", 
-            "&6&l🧧 Red Envelope! &e{sender} &7sent &6&l[{name}] &7Total: &a{amount} &7coins");
-
-        String clickText = MessageUtil.getRawMessage("broadcast.click-text", "&a&l[Claim Now]");
-        String hoverText = MessageUtil.getRawMessage("broadcast.hover-text", "&eClick to claim!");
-
-        String message = broadcastFormat
-            .replace("{sender}", envelope.getSenderName())
-            .replace("{name}", envelope.getName())
-            .replace("{amount}", String.format("%.2f", envelope.getTotalAmount()))
-            .replace("{id}", envelope.getShortId());
-
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            player.sendMessage(MessageUtil.colorize(message));
-            player.sendMessage(MessageUtil.colorize(clickText) + " " + MessageUtil.colorize("&7(Click to run: &e/sye claim " + envelope.getShortId() + "&7)"));
-        }
     }
 
     private void handleOpen(CommandSender sender) {
@@ -201,9 +186,9 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
         }
 
         plugin.getBanManager().banPlayer(target.getUniqueId(), playerName, hours);
-        
+
         long expireTime = System.currentTimeMillis() + (hours * 60 * 60 * 1000);
-        sender.sendMessage(MessageUtil.getMessage("success.ban", 
+        sender.sendMessage(MessageUtil.getMessage("success.ban",
             Map.of("player", playerName, "expire", DATE_FORMAT.format(new Date(expireTime)))));
     }
 
@@ -260,21 +245,29 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        String broadcastFormat = MessageUtil.getRawMessage("broadcast.format", 
-            "&6&l🧧 Red Envelope! &e{sender} &7sent &6&l[{name}] &7Total: &a{amount} &7coins");
+        String broadcastFormat = MessageUtil.getRawMessage("broadcast.format",
+            "&6&l🧧 红包来袭! &e{sender} &7发放了一个红包 &6&l[{name}] &7总金额: &a{amount} &7{currency}");
 
-        String clickText = MessageUtil.getRawMessage("broadcast.click-text", "&a&l[Claim Now]");
-        String hoverText = MessageUtil.getRawMessage("broadcast.hover-text", "&eClick to claim!");
-
+        String currencyName = plugin.getEconomyManager().getCurrencyName();
         String message = broadcastFormat
             .replace("{sender}", envelope.getSenderName())
             .replace("{name}", envelope.getName())
             .replace("{amount}", String.format("%.2f", envelope.getTotalAmount()))
-            .replace("{id}", envelope.getShortId());
+            .replace("{id}", envelope.getShortId())
+            .replace("{currency}", currencyName);
+
+        String clickText = MessageUtil.getRawMessage("broadcast.click-text", "&a&l[立即领取]");
+        String hoverText = MessageUtil.getRawMessage("broadcast.hover-text", "&e点击领取红包!");
+
+        Component messageComponent = LegacyComponentSerializer.legacyAmpersand().deserialize(message);
+
+        Component clickComponent = LegacyComponentSerializer.legacyAmpersand().deserialize(clickText)
+            .clickEvent(ClickEvent.runCommand("/sye claim " + envelope.getShortId()))
+            .hoverEvent(HoverEvent.showText(LegacyComponentSerializer.legacyAmpersand().deserialize(hoverText)));
 
         for (Player player : Bukkit.getOnlinePlayers()) {
-            player.sendMessage(MessageUtil.colorize(message));
-            player.sendMessage(MessageUtil.colorize(clickText) + " " + MessageUtil.colorize("&7(Click to run: &e/sye claim " + envelope.getShortId() + "&7)"));
+            player.sendMessage(messageComponent);
+            player.sendMessage(clickComponent);
         }
 
         sender.sendMessage(MessageUtil.getMessage("success.broadcast",
@@ -294,7 +287,7 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
 
         if (!plugin.getBanManager().canClaimEnvelope(player.getUniqueId())) {
             PlayerBan ban = plugin.getBanManager().getBan(player.getUniqueId());
-            sender.sendMessage(MessageUtil.getMessage("error.banned-claim", 
+            sender.sendMessage(MessageUtil.getMessage("error.banned-claim",
                 Map.of("expire", DATE_FORMAT.format(new Date(ban.getExpireTime())))));
             return;
         }
@@ -305,16 +298,26 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
         }
 
         String shortId = args[1].toUpperCase();
-        double amount = plugin.getRedEnvelopeManager().claimEnvelopeByShortId(shortId, player.getUniqueId());
+        // 修复bug：使用新的ClaimResult，不再依赖领取后再次查询红包（红包可能已被移除）
+        RedEnvelopeManager.ClaimResult result = plugin.getRedEnvelopeManager().claimEnvelopeByShortId(shortId, player.getUniqueId());
 
-        if (amount > 0) {
-            RedEnvelope envelope = plugin.getRedEnvelopeManager().getEnvelopeByShortId(shortId);
-            String senderName = envelope != null ? envelope.getSenderName() : "Unknown";
-            
-            plugin.getEconomyManager().deposit(player.getUniqueId(), amount);
-            
-            player.sendMessage(MessageUtil.getMessage("success.claim", 
-                Map.of("sender", senderName, "amount", String.format("%.2f", amount))));
+        if (result.isSuccess()) {
+            if (result.hasTax()) {
+                double taxRate = plugin.getConfig().getDouble("tax.percentage", 0.02) * 100;
+                String currencyName = plugin.getEconomyManager().getCurrencyName();
+                player.sendMessage(MessageUtil.getMessage("success.claim-with-tax",
+                    Map.of("sender", result.getSenderName(),
+                           "amount", String.format("%.2f", result.getNetAmount()),
+                           "taxAmount", String.format("%.2f", result.getTaxAmount()),
+                           "taxRate", String.format("%.0f", taxRate),
+                           "currency", currencyName)));
+            } else {
+                String currencyName = plugin.getEconomyManager().getCurrencyName();
+                player.sendMessage(MessageUtil.getMessage("success.claim",
+                    Map.of("sender", result.getSenderName(),
+                           "amount", String.format("%.2f", result.getNetAmount()),
+                           "currency", currencyName)));
+            }
         } else {
             player.sendMessage(MessageUtil.getMessage("error.envelope-not-found"));
         }
@@ -334,10 +337,10 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
 
         double percentage = plugin.getConfig().getDouble("fee.percentage", 0.05);
         double minFee = plugin.getConfig().getDouble("fee.min-fee", 1.0);
-        
+
         double fee = amount * percentage;
         fee = Math.round(fee * 100.0) / 100.0;
-        
+
         return Math.max(fee, minFee);
     }
 
@@ -354,7 +357,7 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
             if (sender.hasPermission("syextract.reload")) subCommands.add("reload");
             if (sender.hasPermission("syextract.broadcast")) subCommands.add("broadcast");
             if (sender.hasPermission("syextract.claim")) subCommands.add("claim");
-            
+
             String partial = args[0].toLowerCase();
             for (String sub : subCommands) {
                 if (sub.startsWith(partial)) {
@@ -365,7 +368,7 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
             String subCommand = args[0].toLowerCase();
             if ((subCommand.equals("ban") && sender.hasPermission("syextract.ban")) ||
                 (subCommand.equals("unban") && sender.hasPermission("syextract.unban"))) {
-                
+
                 String partial = args[1].toLowerCase();
                 for (Player player : Bukkit.getOnlinePlayers()) {
                     if (player.getName().toLowerCase().startsWith(partial)) {
@@ -393,4 +396,3 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
         return completions;
     }
 }
-

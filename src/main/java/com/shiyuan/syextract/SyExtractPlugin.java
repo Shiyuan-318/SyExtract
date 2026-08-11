@@ -9,6 +9,7 @@ import com.shiyuan.syextract.manager.RedEnvelopeManager;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 public class SyExtractPlugin extends JavaPlugin {
 
@@ -18,36 +19,44 @@ public class SyExtractPlugin extends JavaPlugin {
     private BanManager banManager;
     private GUIManager guiManager;
     private LanguageManager languageManager;
+    private BukkitTask cleanupTask;
 
     @Override
     public void onEnable() {
         instance = this;
-        
+
         saveDefaultConfig();
         reloadConfig();
-        
+
         // 初始化语言管理器
         this.languageManager = new LanguageManager(this);
-        
+
         if (!setupEconomy()) {
             getLogger().severe(languageManager.getRawMessage("error.no-vault", "Vault plugin not found!"));
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        
+
         this.economyManager = new EconomyManager();
         this.redEnvelopeManager = new RedEnvelopeManager(this);
         this.banManager = new BanManager(this);
         this.guiManager = new GUIManager(this);
-        
+
         getCommand("syextract").setExecutor(new SyExtractCommand(this));
         getCommand("syextract").setTabCompleter(new SyExtractCommand(this));
-        
+
+        // 注册事件监听器
         getServer().getPluginManager().registerEvents(guiManager, this);
-        
+        getServer().getPluginManager().registerEvents(redEnvelopeManager, this);
+
         redEnvelopeManager.loadEnvelopes();
         banManager.loadBans();
-        
+
+        // 启动定期清理过期红包的任务（每5分钟执行一次）
+        cleanupTask = getServer().getScheduler().runTaskTimer(this, () -> {
+            redEnvelopeManager.cleanupExpiredEnvelopes();
+        }, 6000L, 6000L);
+
         getLogger().info("SyExtract Plugin Enabled!");
         getLogger().info("Author: Shiyuan");
         getLogger().info("Language: " + languageManager.getCurrentLanguage());
@@ -55,6 +64,9 @@ public class SyExtractPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (cleanupTask != null) {
+            cleanupTask.cancel();
+        }
         if (redEnvelopeManager != null) {
             redEnvelopeManager.saveEnvelopes();
         }

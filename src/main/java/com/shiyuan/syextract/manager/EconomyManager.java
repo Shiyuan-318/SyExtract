@@ -62,4 +62,20 @@ public class EconomyManager {
     public boolean isEnabled() {
         return economy != null;
     }
+
+    /**
+     * 获取货币名称，优先从Vault获取，获取失败则返回配置中的默认值
+     */
+    public String getCurrencyName() {
+        if (economy != null) {
+            try {
+                String name = economy.currencyNameSingular();
+                if (name != null && !name.isEmpty()) {
+                    return name;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return com.shiyuan.syextract.SyExtractPlugin.getInstance().getConfig().getString("economy.currency-name", "金币");
+    }
 }
