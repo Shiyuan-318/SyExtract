@@ -32,28 +32,35 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        // 无参数时直接打开GUI（如果是玩家）
         if (args.length == 0) {
-            sendHelp(sender);
+            if (sender instanceof Player player) {
+                plugin.getGuiManager().openGUI(player);
+            } else {
+                sendHelp(sender);
+            }
             return true;
         }
 
         String subCommand = args[0].toLowerCase();
 
         switch (subCommand) {
-            case "create", "c" -> handleCreate(sender, args);
+            case "create", "c" -> handleCreate(sender, args, RedEnvelope.Type.LUCKY);
+            case "normal", "n" -> handleCreate(sender, args, RedEnvelope.Type.NORMAL);
             case "open", "o" -> handleOpen(sender);
             case "ban", "b" -> handleBan(sender, args);
             case "unban", "u" -> handleUnban(sender, args);
             case "reload", "r" -> handleReload(sender);
             case "broadcast", "br" -> handleBroadcast(sender, args);
             case "claim", "cl" -> handleClaim(sender, args);
+            case "help", "h" -> sendHelp(sender);
             default -> sendHelp(sender);
         }
 
         return true;
     }
 
-    private void handleCreate(CommandSender sender, String[] args) {
+    private void handleCreate(CommandSender sender, String[] args, RedEnvelope.Type type) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage(MessageUtil.getMessage("error.no-permission"));
             return;
@@ -72,7 +79,8 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
         }
 
         if (args.length < 4) {
-            sender.sendMessage(MessageUtil.getMessage("command.usage-create"));
+            String usageKey = type == RedEnvelope.Type.NORMAL ? "command.usage-normal" : "command.usage-create";
+            sender.sendMessage(MessageUtil.getMessage(usageKey));
             return;
         }
 
@@ -127,16 +135,17 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        // createEnvelope 内部已处理广播和BossBar
         RedEnvelope envelope = plugin.getRedEnvelopeManager().createEnvelope(
             player.getUniqueId(),
             player.getName(),
             name,
             amount,
-            count
+            count,
+            type
         );
 
-        sender.sendMessage(MessageUtil.getMessage("success.create",
+        String msgKey = type == RedEnvelope.Type.NORMAL ? "success.create-normal" : "success.create";
+        sender.sendMessage(MessageUtil.getMessage(msgKey,
             Map.of("amount", String.format("%.2f", amount),
                    "fee", String.format("%.2f", fee),
                    "total", String.format("%.2f", totalCost),
@@ -145,11 +154,6 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
 
     private void handleOpen(CommandSender sender) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(MessageUtil.getMessage("error.no-permission"));
-            return;
-        }
-
-        if (!sender.hasPermission("syextract.open")) {
             sender.sendMessage(MessageUtil.getMessage("error.no-permission"));
             return;
         }
@@ -280,11 +284,6 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        if (!sender.hasPermission("syextract.claim")) {
-            sender.sendMessage(MessageUtil.getMessage("error.no-permission"));
-            return;
-        }
-
         if (!plugin.getBanManager().canClaimEnvelope(player.getUniqueId())) {
             PlayerBan ban = plugin.getBanManager().getBan(player.getUniqueId());
             sender.sendMessage(MessageUtil.getMessage("error.banned-claim",
@@ -298,7 +297,6 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
         }
 
         String shortId = args[1].toUpperCase();
-        // 修复bug：使用新的ClaimResult，不再依赖领取后再次查询红包（红包可能已被移除）
         RedEnvelopeManager.ClaimResult result = plugin.getRedEnvelopeManager().claimEnvelopeByShortId(shortId, player.getUniqueId());
 
         if (result.isSuccess()) {
@@ -319,7 +317,15 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
                            "currency", currencyName)));
             }
         } else {
-            player.sendMessage(MessageUtil.getMessage("error.envelope-not-found"));
+            String errorMsg;
+            switch (result.getFailReason()) {
+                case ALREADY_CLAIMED -> errorMsg = MessageUtil.getMessage("error.already-claimed");
+                case EXPIRED, FULLY_CLAIMED -> errorMsg = MessageUtil.getMessage("error.envelope-not-found");
+                default -> errorMsg = MessageUtil.getMessage("error.envelope-not-found");
+            }
+            player.sendMessage(errorMsg);
+            plugin.getLogger().info(String.format("玩家 %s 领取红包失败，原因: %s",
+                player.getName(), result.getFailReason()));
         }
     }
 
@@ -350,8 +356,12 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
 
         if (args.length == 1) {
             List<String> subCommands = new ArrayList<>();
-            if (sender.hasPermission("syextract.create")) subCommands.add("create");
-            if (sender.hasPermission("syextract.open")) subCommands.add("open");
+            subCommands.add("help");
+            if (sender.hasPermission("syextract.create")) {
+                subCommands.add("create");
+                subCommands.add("normal");
+            }
+            subCommands.add("open");
             if (sender.hasPermission("syextract.ban")) subCommands.add("ban");
             if (sender.hasPermission("syextract.unban")) subCommands.add("unban");
             if (sender.hasPermission("syextract.reload")) subCommands.add("reload");
@@ -368,7 +378,6 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
             String subCommand = args[0].toLowerCase();
             if ((subCommand.equals("ban") && sender.hasPermission("syextract.ban")) ||
                 (subCommand.equals("unban") && sender.hasPermission("syextract.unban"))) {
-
                 String partial = args[1].toLowerCase();
                 for (Player player : Bukkit.getOnlinePlayers()) {
                     if (player.getName().toLowerCase().startsWith(partial)) {
@@ -389,7 +398,31 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
         } else if (args.length == 3) {
             String subCommand = args[0].toLowerCase();
             if (subCommand.equals("ban") && sender.hasPermission("syextract.ban")) {
-                completions.addAll(Arrays.asList("1h", "6h", "12h", "1d", "3d", "7d", "30d"));
+                String partial = args[2].toLowerCase();
+                for (String time : Arrays.asList("1h", "6h", "12h", "1d", "3d", "7d", "30d")) {
+                    if (time.startsWith(partial)) {
+                        completions.add(time);
+                    }
+                }
+            } else if ((subCommand.equals("create") || subCommand.equals("normal"))
+                       && sender.hasPermission("syextract.create")) {
+                String partial = args[2].toLowerCase();
+                for (String amount : Arrays.asList("10", "50", "100", "500", "1000", "5000", "10000")) {
+                    if (amount.startsWith(partial)) {
+                        completions.add(amount);
+                    }
+                }
+            }
+        } else if (args.length == 4) {
+            String subCommand = args[0].toLowerCase();
+            if ((subCommand.equals("create") || subCommand.equals("normal"))
+                && sender.hasPermission("syextract.create")) {
+                String partial = args[3].toLowerCase();
+                for (String count : Arrays.asList("1", "5", "10", "20", "50", "100")) {
+                    if (count.startsWith(partial)) {
+                        completions.add(count);
+                    }
+                }
             }
         }
 

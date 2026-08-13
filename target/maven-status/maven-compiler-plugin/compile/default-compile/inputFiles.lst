@@ -1,11 +1,12 @@
 /workspace/src/main/java/com/shiyuan/syextract/util/TimeUtil.java
 /workspace/src/main/java/com/shiyuan/syextract/gui/GUIManager.java
 /workspace/src/main/java/com/shiyuan/syextract/manager/BanManager.java
+/workspace/src/main/java/com/shiyuan/syextract/manager/PlayerSettingsManager.java
 /workspace/src/main/java/com/shiyuan/syextract/model/RedEnvelope.java
 /workspace/src/main/java/com/shiyuan/syextract/manager/EconomyManager.java
 /workspace/src/main/java/com/shiyuan/syextract/manager/RedEnvelopeManager.java
 /workspace/src/main/java/com/shiyuan/syextract/model/PlayerBan.java
 /workspace/src/main/java/com/shiyuan/syextract/command/SyExtractCommand.java
-/workspace/src/main/java/com/shiyuan/syextract/SyExtractPlugin.java
 /workspace/src/main/java/com/shiyuan/syextract/manager/LanguageManager.java
+/workspace/src/main/java/com/shiyuan/syextract/SyExtractPlugin.java
 /workspace/src/main/java/com/shiyuan/syextract/util/MessageUtil.java

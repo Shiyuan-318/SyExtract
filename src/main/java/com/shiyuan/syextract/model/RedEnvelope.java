@@ -6,6 +6,16 @@ public class RedEnvelope {
 
     private static int nextId = 1;
 
+    /**
+     * 红包类型
+     * - LUCKY: 拼手气红包（随机金额）
+     * - NORMAL: 普通红包（平均分配）
+     */
+    public enum Type {
+        LUCKY,
+        NORMAL
+    }
+
     private final UUID id;
     private final int numericId;
     private final String shortId;
@@ -17,12 +27,17 @@ public class RedEnvelope {
     private final long createTime;
     private final long expireTime;
     private final List<Double> amounts;
+    private final Type type;
     private final Set<UUID> claimedPlayers;
     private final Map<UUID, Double> claimedAmounts;
     private int remainingCount;
     private boolean refunded;
 
     public RedEnvelope(UUID sender, String senderName, String name, double totalAmount, int totalCount, long expireHours) {
+        this(sender, senderName, name, totalAmount, totalCount, expireHours, Type.LUCKY);
+    }
+
+    public RedEnvelope(UUID sender, String senderName, String name, double totalAmount, int totalCount, long expireHours, Type type) {
         this.id = UUID.randomUUID();
         this.numericId = nextId++;
         this.shortId = String.valueOf(this.numericId);
@@ -36,7 +51,8 @@ public class RedEnvelope {
         this.remainingCount = totalCount;
         this.claimedPlayers = new LinkedHashSet<>();
         this.claimedAmounts = new HashMap<>();
-        this.amounts = generateRandomAmounts(totalAmount, totalCount);
+        this.type = type;
+        this.amounts = generateAmounts(totalAmount, totalCount, type);
         this.refunded = false;
     }
 
@@ -46,6 +62,12 @@ public class RedEnvelope {
     public RedEnvelope(UUID id, int numericId, UUID sender, String senderName, String name,
                        double totalAmount, int totalCount, long createTime, long expireTime,
                        List<Double> amounts, boolean refunded) {
+        this(id, numericId, sender, senderName, name, totalAmount, totalCount, createTime, expireTime, amounts, refunded, Type.LUCKY);
+    }
+
+    public RedEnvelope(UUID id, int numericId, UUID sender, String senderName, String name,
+                       double totalAmount, int totalCount, long createTime, long expireTime,
+                       List<Double> amounts, boolean refunded, Type type) {
         this.id = id;
         this.numericId = numericId;
         this.shortId = String.valueOf(numericId);
@@ -61,6 +83,7 @@ public class RedEnvelope {
         this.claimedPlayers = new LinkedHashSet<>();
         this.claimedAmounts = new HashMap<>();
         this.refunded = refunded;
+        this.type = type;
     }
 
     public static void setNextId(int id) {
@@ -73,6 +96,58 @@ public class RedEnvelope {
 
     public int getNumericId() {
         return numericId;
+    }
+
+    public Type getType() {
+        return type;
+    }
+
+    public boolean isNormal() {
+        return type == Type.NORMAL;
+    }
+
+    public boolean isLucky() {
+        return type == Type.LUCKY;
+    }
+
+    /**
+     * 根据红包类型生成金额列表
+     */
+    private List<Double> generateAmounts(double total, int count, Type type) {
+        if (type == Type.NORMAL) {
+            return generateNormalAmounts(total, count);
+        }
+        return generateRandomAmounts(total, count);
+    }
+
+    /**
+     * 普通红包：平均分配，每份金额相同，余数分配到前几份
+     */
+    private List<Double> generateNormalAmounts(double total, int count) {
+        List<Double> result = new ArrayList<>();
+        if (count <= 0) {
+            return result;
+        }
+        if (count == 1) {
+            result.add(Math.round(total * 100.0) / 100.0);
+            return result;
+        }
+
+        double baseAmount = Math.floor((total / count) * 100.0) / 100.0;
+        double totalBase = Math.round(baseAmount * count * 100.0) / 100.0;
+        double remainder = Math.round((total - totalBase) * 100.0) / 100.0;
+
+        int extraCount = (int) Math.round(remainder * 100.0);
+        for (int i = 0; i < count; i++) {
+            double amount = baseAmount;
+            if (i < extraCount) {
+                amount += 0.01;
+            }
+            result.add(Math.round(amount * 100.0) / 100.0);
+        }
+
+        Collections.shuffle(result);
+        return result;
     }
 
     /**
@@ -89,14 +164,12 @@ public class RedEnvelope {
 
         Random random = new Random();
 
-        // 生成 count-1 个随机切点
         List<Double> cuts = new ArrayList<>();
         for (int i = 0; i < count - 1; i++) {
             cuts.add(random.nextDouble() * total);
         }
         Collections.sort(cuts);
 
-        // 相邻切点之差即为各份金额
         double prev = 0;
         double sum = 0;
         for (double cut : cuts) {
@@ -113,7 +186,6 @@ public class RedEnvelope {
         result.add(lastAmount);
         sum += lastAmount;
 
-        // 修正四舍五入导致的误差，将差额加到最大的一份上
         double diff = Math.round((total - sum) * 100.0) / 100.0;
         if (Math.abs(diff) >= 0.01) {
             int maxIdx = 0;
@@ -128,7 +200,6 @@ public class RedEnvelope {
             }
         }
 
-        // 打乱顺序，使得领取顺序与金额大小无关
         Collections.shuffle(result);
         return result;
     }
@@ -228,9 +299,6 @@ public class RedEnvelope {
         return new HashMap<>(claimedAmounts);
     }
 
-    /**
-     * 返回已生成的金额列表（用于存档保存）
-     */
     public List<Double> getAmounts() {
         return new ArrayList<>(amounts);
     }
@@ -241,7 +309,7 @@ public class RedEnvelope {
         }
 
         UUID luckiestPlayerId = null;
-        double maxAmount = 0;
+        double maxAmount = -1;
 
         for (Map.Entry<UUID, Double> entry : claimedAmounts.entrySet()) {
             if (entry.getValue() > maxAmount) {

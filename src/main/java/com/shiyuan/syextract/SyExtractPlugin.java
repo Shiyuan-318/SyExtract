@@ -5,6 +5,7 @@ import com.shiyuan.syextract.gui.GUIManager;
 import com.shiyuan.syextract.manager.BanManager;
 import com.shiyuan.syextract.manager.EconomyManager;
 import com.shiyuan.syextract.manager.LanguageManager;
+import com.shiyuan.syextract.manager.PlayerSettingsManager;
 import com.shiyuan.syextract.manager.RedEnvelopeManager;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.plugin.RegisteredServiceProvider;
@@ -19,6 +20,7 @@ public class SyExtractPlugin extends JavaPlugin {
     private BanManager banManager;
     private GUIManager guiManager;
     private LanguageManager languageManager;
+    private PlayerSettingsManager playerSettingsManager;
     private BukkitTask cleanupTask;
 
     @Override
@@ -28,7 +30,6 @@ public class SyExtractPlugin extends JavaPlugin {
         saveDefaultConfig();
         reloadConfig();
 
-        // 初始化语言管理器
         this.languageManager = new LanguageManager(this);
 
         if (!setupEconomy()) {
@@ -38,6 +39,8 @@ public class SyExtractPlugin extends JavaPlugin {
         }
 
         this.economyManager = new EconomyManager();
+        // 先初始化玩家设置管理器（RedEnvelopeManager 依赖它）
+        this.playerSettingsManager = new PlayerSettingsManager(this);
         this.redEnvelopeManager = new RedEnvelopeManager(this);
         this.banManager = new BanManager(this);
         this.guiManager = new GUIManager(this);
@@ -45,14 +48,12 @@ public class SyExtractPlugin extends JavaPlugin {
         getCommand("syextract").setExecutor(new SyExtractCommand(this));
         getCommand("syextract").setTabCompleter(new SyExtractCommand(this));
 
-        // 注册事件监听器
         getServer().getPluginManager().registerEvents(guiManager, this);
         getServer().getPluginManager().registerEvents(redEnvelopeManager, this);
 
         redEnvelopeManager.loadEnvelopes();
         banManager.loadBans();
 
-        // 启动定期清理过期红包的任务（每5分钟执行一次）
         cleanupTask = getServer().getScheduler().runTaskTimer(this, () -> {
             redEnvelopeManager.cleanupExpiredEnvelopes();
         }, 6000L, 6000L);
@@ -72,6 +73,9 @@ public class SyExtractPlugin extends JavaPlugin {
         }
         if (banManager != null) {
             banManager.saveBans();
+        }
+        if (playerSettingsManager != null) {
+            playerSettingsManager.saveSettings();
         }
         getLogger().info("SyExtract Plugin Disabled!");
     }
@@ -111,10 +115,15 @@ public class SyExtractPlugin extends JavaPlugin {
         return languageManager;
     }
 
+    public PlayerSettingsManager getPlayerSettingsManager() {
+        return playerSettingsManager;
+    }
+
     public void reloadPlugin() {
         reloadConfig();
         languageManager.reloadLanguage();
         redEnvelopeManager.loadEnvelopes();
         banManager.loadBans();
+        playerSettingsManager.loadSettings();
     }
 }

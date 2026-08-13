@@ -2,12 +2,11 @@
 # Author: Shiyuan
 # Year: 2026
 
-# 消息前缀
 prefix: "&8[&cSyExtract&8] &r"
 
-# 成功消息
 success:
-  create: "&a成功创建红包! ID: &e{id} &a扣除金额: &e{amount} &a(含手续费: &e{fee}&a)"
+  create: "&a成功创建拼手气红包! ID: &e{id} &a扣除金额: &e{total} &a(红包: &e{amount}&a, 手续费: &e{fee}&a)"
+  create-normal: "&a成功创建普通红包! ID: &e{id} &a扣除金额: &e{total} &a(红包: &e{amount}&a, 手续费: &e{fee}&a)"
   claim: "&a恭喜! 你领取了 &e{sender} &a的红包, 获得 &6{amount} &a{currency}!"
   claim-with-tax: "&a恭喜! 你领取了 &e{sender} &a的红包, 获得 &6{amount} &a{currency} &7(扣除{taxRate}%税: &c{taxAmount} {currency}&7)"
   reload: "&a配置重载成功!"
@@ -15,7 +14,6 @@ success:
   unban: "&a成功解封玩家 &e{player}"
   broadcast: "&a成功广播红包 &e{id}"
 
-# 错误消息
 error:
   no-permission: "&c你没有权限执行此操作!"
   no-vault: "&c未找到Vault插件, 无法使用经济功能!"
@@ -31,33 +29,38 @@ error:
   invalid-time: "&c无效的时间格式! 请使用: 1h, 1d, 1w 等"
   invalid-id: "&c无效的红包ID!"
 
-# 提示消息
 info:
   refund: "&a你的红包 &e{name} &a已过期, 未领取的 &6{amount} &a金币已原路返回!"
   no-envelopes-available: "&7当前没有可领取的红包"
-  claimed-notify: "&e&l"{player}" &7领取了你的 &6"{name}" &7, 获得 &a{amount} &7{currency}"
+  claimed-notify: '&e&l"{player}" &7领取了你的 &6"{name}" &7, 获得 &a{amount} &7{currency}'
   reminder: "&e[红包提醒] &7还有一个红包 &6[{name}] &7未领取，&a&l[点击领取]"
+  setting-enabled: "&a设置已开启!"
+  setting-disabled: "&c设置已关闭!"
+  login-reminder-header: "&e&l========= 红包提醒 ========="
+  login-reminder-line: "&7- &6[{name}] &7剩余: &b{remaining} &7| &a点击领取"
   help:
     - "&6========== &cSyExtract &6=========="
-    - "&e/sye create <名称> <金额> <数量> &7- 创建红包"
+    - "&e/sye &7- 打开红包GUI"
+    - "&e/sye create <名称> <金额> <数量> &7- 创建拼手气红包"
+    - "&e/sye normal <名称> <金额> <数量> &7- 创建普通红包(平均分配)"
     - "&e/sye open &7- 打开红包GUI"
     - "&e/sye broadcast <红包ID> &7- 广播红包"
     - "&e/sye claim <红包ID> &7- 领取指定红包"
     - "&e/sye ban <玩家> <时间> &7- 封禁玩家"
     - "&e/sye unban <玩家> &7- 解封玩家"
     - "&e/sye reload &7- 重载配置"
+    - "&e/sye help &7- 显示帮助"
     - "&6================================"
 
-# 聊天输入提示
 input:
-  create-name: "&e请在聊天框输入红包名称 &7(输入 cancel 取消)"
+  create-name: "&e请在聊天框输入拼手气红包名称 &7(输入 cancel 取消)"
+  create-name-normal: "&e请在聊天框输入普通红包名称 &7(输入 cancel 取消)"
   create-amount: "&e请输入红包总金额 &7(输入 cancel 取消)"
   create-count: "&e请输入红包个数 &7(输入 cancel 取消)"
   cancelled: "&7已取消创建红包"
   invalid-amount: "&c无效的金额，请重新点击创建按钮"
   invalid-count: "&c无效的个数，请重新点击创建按钮"
 
-# GUI 文本
 gui:
   title: "&c&l红包大厅"
   empty-title: "&c&l暂无红包"
@@ -68,35 +71,57 @@ gui:
   info-lore: "&7可领取红包数: &e{count}"
   previous-page: "&e上一页"
   next-page: "&e下一页"
-  envelope-name: "&6&l{sender} &e的红包"
+  back: "&e返回红包大厅"
+  envelope-name: "&6&l{sender} &e的拼手气红包"
+  envelope-name-normal: "&6&l{sender} &e的普通红包"
+  type-normal: "&b普通红包"
+  type-lucky: "&b拼手气红包"
   envelope-lore:
     - "&7红包名称: &f{name}"
     - "&7红包ID: &e{id}"
+    - "&7红包类型: &b{type}"
     - "&7总金额: &a{amount}"
     - "&7总数量: &e{count}"
     - "&7剩余数量: &b{remaining}"
     - "&7过期时间: &c{expire}"
     - ""
     - "&e点击领取红包!"
-  create-name: "&a&l创建红包"
-  create-lore:
-    - "&e点击创建一个新红包!"
-    - "&7依次输入: 名称、金额、个数"
+  create-lucky-name: "&a&l发拼手气红包"
+  create-lucky-lore:
+    - "&e点击创建拼手气红包!"
+    - "&7金额随机分配，拼手气!"
+  create-normal-name: "&a&l发普通红包"
+  create-normal-lore:
+    - "&e点击创建普通红包!"
+    - "&7金额平均分配，人人一样!"
+  settings-name: "&c&l设置"
+  settings-title: "&6&l玩家设置"
+  settings-lore:
+    - "&e点击打开个人设置!"
+    - "&7- 进度条显示"
+    - "&7- 登录红包提示"
+  setting-bossbar-name: "&6&l红包进度条"
+  setting-bossbar-lore: "&7是否显示屏幕顶部的红包领取进度条"
+  setting-login-reminder-name: "&6&l登录红包提示"
+  setting-login-reminder-lore: "&7登录时是否提示尚未领取的红包"
+  setting-enabled: "&a当前: 已开启"
+  setting-disabled: "&c当前: 已关闭"
+  setting-click-toggle: "&e点击切换"
 
-# BossBar 进度条文本
 bossbar:
   title: "&6&l🧧 {name} &7| &a剩余: &f{remaining}&7/&f{total}"
 
-# 广播消息
 broadcast:
-  format: "&6&l🧧 红包来袭! &e{sender} &7发放了一个红包 &6&l[{name}] &7总金额: &a{amount} &7{currency}"
+  format: "&6&l🧧 红包来袭! &e{sender} &7发放了一个拼手气红包 &6&l[{name}] &7总金额: &a{amount} &7{currency}"
+  format-normal: "&6&l🧧 普通红包来袭! &e{sender} &7发放了一个普通红包 &6&l[{name}] &7总金额: &a{amount} &7{currency}"
   click-text: "&a&l[立即领取]"
   hover-text: "&e点击领取红包!"
-  envelope-completed: "&6&l🎉 红包通知 &r&7标题为 &e{name} &7的红包被领完了，&6{player} &7是手气王，领到了 &e{amount} &7{currency}！"
+  envelope-completed: "&6&l🎉 红包已被领完! &r&7红包 &e[{name}] &7已被领完，手气王是 &6{player} &7，领到了 &e{amount} &7{currency}！"
+  envelope-finished: "&6&l🎉 红包已被领完! &r&7红包 &e[{name}] &7已被领完！"
 
-# 命令用法
 command:
-  usage-create: "&c用法: /sye create <名称> <金额> <数量>"
+  usage-create: "&c用法: /sye create <名称> <金额> <数量> &7(拼手气红包)"
+  usage-normal: "&c用法: /sye normal <名称> <金额> <数量> &7(普通红包)"
   usage-ban: "&c用法: /sye ban <玩家名> <时间>"
   usage-ban-time: "&7时间格式: 1h=1小时, 1d=1天, 1w=1周"
   usage-unban: "&c用法: /sye unban <玩家名>"
