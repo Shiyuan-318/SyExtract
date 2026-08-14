@@ -30,6 +30,7 @@ error:
   banned-claim: "&cYou are banned from claiming red envelopes! Expires: &e{expire}"
   invalid-time: "&cInvalid time format! Use: 1h, 1d, 1w, etc."
   invalid-id: "&cInvalid red envelope ID!"
+  player-only: "&cThis command can only be run by a player!"
 
 # Info messages
 info:
@@ -37,6 +38,11 @@ info:
   no-envelopes-available: "&7No red envelopes available currently"
   claimed-notify: "&e&l"{player}" &7claimed your &6"{name}" &7, received &a{amount} &7{currency}"
   reminder: "&e[Red Envelope Reminder] &7Red envelope &6[{name}] &7is still unclaimed, &a&l[Click to Claim]"
+  setting-enabled: "&aSetting enabled!"
+  setting-disabled: "&cSetting disabled!"
+  login-reminder-header: "&e&l========= Red Envelope Reminder ========="
+  login-reminder-line: "&7- &6[{name}] &7Remaining: &b{remaining} &7| &aClick to claim"
+  admin-refund: "&eAdmin deleted your red envelope &6[{name}]&e, unclaimed &6{amount} &ehas been refunded!"
   help:
     - "&6========== &cSyExtract &6=========="
     - "&e/sye create <name> <amount> <count> &7- Create a red envelope"
@@ -102,3 +108,15 @@ command:
   usage-unban: "&cUsage: /sye unban <player>"
   usage-broadcast: "&cUsage: /sye broadcast <id>"
   usage-claim: "&cUsage: /sye claim <id>"
+
+# Admin panel
+admin:
+  gui-title: "&c&lRed Envelope Admin Panel"
+  info-name: "&6&lAdmin Info"
+  info-lore: "&7Total red envelopes: &e{count}"
+  empty-title: "&c&lNo Red Envelopes"
+  envelope-name: "&6&l{sender}&e's Envelope &7- &c{type}"
+  confirm-delete-name: "&c&lConfirm Delete"
+  delete-success: "&aSuccessfully deleted envelope &e[{name}]&a (ID: &e{id}&a) Sender: &6{sender}&a, unclaimed amount refunded"
+  delete-fail: "&cFailed to delete envelope &e[{name}]&c (ID: &e{id}&c), it may have been processed"
+  already-deleted: "&cThis envelope has been deleted or no longer exists"

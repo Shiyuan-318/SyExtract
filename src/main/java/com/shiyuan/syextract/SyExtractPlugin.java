@@ -1,6 +1,8 @@
 package com.shiyuan.syextract;
 
 import com.shiyuan.syextract.command.SyExtractCommand;
+import com.shiyuan.syextract.command.SyOpCommand;
+import com.shiyuan.syextract.gui.AdminGUIManager;
 import com.shiyuan.syextract.gui.GUIManager;
 import com.shiyuan.syextract.manager.BanManager;
 import com.shiyuan.syextract.manager.EconomyManager;
@@ -19,6 +21,7 @@ public class SyExtractPlugin extends JavaPlugin {
     private RedEnvelopeManager redEnvelopeManager;
     private BanManager banManager;
     private GUIManager guiManager;
+    private AdminGUIManager adminGuiManager;
     private LanguageManager languageManager;
     private PlayerSettingsManager playerSettingsManager;
     private BukkitTask cleanupTask;
@@ -44,11 +47,14 @@ public class SyExtractPlugin extends JavaPlugin {
         this.redEnvelopeManager = new RedEnvelopeManager(this);
         this.banManager = new BanManager(this);
         this.guiManager = new GUIManager(this);
+        this.adminGuiManager = new AdminGUIManager(this);
 
         getCommand("syextract").setExecutor(new SyExtractCommand(this));
         getCommand("syextract").setTabCompleter(new SyExtractCommand(this));
+        getCommand("syeop").setExecutor(new SyOpCommand(this));
 
         getServer().getPluginManager().registerEvents(guiManager, this);
+        getServer().getPluginManager().registerEvents(adminGuiManager, this);
         getServer().getPluginManager().registerEvents(redEnvelopeManager, this);
 
         redEnvelopeManager.loadEnvelopes();
@@ -109,6 +115,10 @@ public class SyExtractPlugin extends JavaPlugin {
 
     public GUIManager getGuiManager() {
         return guiManager;
+    }
+
+    public AdminGUIManager getAdminGuiManager() {
+        return adminGuiManager;
     }
 
     public LanguageManager getLanguageManager() {

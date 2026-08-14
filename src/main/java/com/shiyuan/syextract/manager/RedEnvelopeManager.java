@@ -93,6 +93,46 @@ public class RedEnvelopeManager implements Listener {
         removeBossBar(envelope.getId());
     }
 
+    /**
+     * 管理员删除红包：退款给发放者，移除BossBar，从所有数据结构删除
+     * @return 删除是否成功
+     */
+    public boolean deleteEnvelope(UUID envelopeId, String operatorName) {
+        RedEnvelope envelope = envelopes.get(envelopeId);
+        if (envelope == null) {
+            return false;
+        }
+
+        // 退款未领取的金额给发放者
+        double unclaimedAmount = envelope.getUnclaimedAmount();
+        if (unclaimedAmount > 0 && !envelope.isRefunded()) {
+            plugin.getEconomyManager().deposit(envelope.getSender(), unclaimedAmount);
+            envelope.setRefunded(true);
+
+            Player sender = plugin.getServer().getPlayer(envelope.getSender());
+            if (sender != null && sender.isOnline()) {
+                sender.sendMessage(MessageUtil.getMessage("info.admin-refund",
+                    Map.of("amount", String.format("%.2f", unclaimedAmount), "name", envelope.getName())));
+            }
+        }
+
+        // 移除BossBar（这会让所有玩家顶部的进度条消失）
+        removeBossBar(envelope.getId());
+
+        // 从数据结构移除
+        envelopes.remove(envelope.getId());
+        shortIdMap.remove(envelope.getShortId());
+
+        // 保存数据
+        saveEnvelopes();
+
+        // 后台日志
+        plugin.getLogger().info(String.format("管理员 %s 删除了红包 [%s](ID:%s)，发放者: %s，退还金额: %.2f",
+            operatorName, envelope.getName(), envelope.getShortId(), envelope.getSenderName(), unclaimedAmount));
+
+        return true;
+    }
+
     public void refundEnvelope(RedEnvelope envelope) {
         if (envelope.isRefunded()) {
             return;
