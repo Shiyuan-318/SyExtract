@@ -7,7 +7,8 @@ prefix: "&8[&cSyExtract&8] &r"
 
 # Success messages
 success:
-  create: "&aSuccessfully created red envelope! ID: &e{id} &aDeducted: &e{amount} &a(Fee: &e{fee}&a)"
+  create: "&aSuccessfully created lucky red envelope! ID: &e{id} &aDeducted: &e{total} &a(Envelope: &e{amount}&a, Fee: &e{fee}&a)"
+  create-normal: "&aSuccessfully created normal red envelope! ID: &e{id} &aDeducted: &e{total} &a(Envelope: &e{amount}&a, Fee: &e{fee}&a)"
   claim: "&aCongratulations! You claimed &e{sender}&a's red envelope and received &6{amount} &a{currency}!"
   claim-with-tax: "&aCongratulations! You claimed &e{sender}&a's red envelope and received &6{amount} &a{currency} &7(tax {taxRate}%: &c{taxAmount} {currency}&7)"
   reload: "&aConfiguration reloaded successfully!"
@@ -36,7 +37,7 @@ error:
 info:
   refund: "&aYour red envelope &e{name} &ahas expired, unclaimed &6{amount} &acoins have been refunded!"
   no-envelopes-available: "&7No red envelopes available currently"
-  claimed-notify: "&e&l"{player}" &7claimed your &6"{name}" &7, received &a{amount} &7{currency}"
+  claimed-notify: '&e&l"{player}" &7claimed your &6"{name}" &7, received &a{amount} &7{currency}'
   reminder: "&e[Red Envelope Reminder] &7Red envelope &6[{name}] &7is still unclaimed, &a&l[Click to Claim]"
   setting-enabled: "&aSetting enabled!"
   setting-disabled: "&cSetting disabled!"
@@ -56,7 +57,8 @@ info:
 
 # Chat input prompts
 input:
-  create-name: "&ePlease type the red envelope name in chat &7(type cancel to cancel)"
+  create-name: "&ePlease type the lucky red envelope name in chat &7(type cancel to cancel)"
+  create-name-normal: "&ePlease type the normal red envelope name in chat &7(type cancel to cancel)"
   create-amount: "&ePlease enter the total amount &7(type cancel to cancel)"
   create-count: "&ePlease enter the count &7(type cancel to cancel)"
   cancelled: "&7Red envelope creation cancelled"
@@ -74,20 +76,42 @@ gui:
   info-lore: "&7Available: &e{count}"
   previous-page: "&ePrevious Page"
   next-page: "&eNext Page"
-  envelope-name: "&6&l{sender}&e's Red Envelope"
+  envelope-name: "&6&l{sender}&e's Lucky Red Envelope"
+  envelope-name-normal: "&6&l{sender}&e's Normal Red Envelope"
+  type-normal: "&bNormal Envelope"
+  type-lucky: "&bLucky Envelope"
   envelope-lore:
     - "&7Name: &f{name}"
     - "&7ID: &e{id}"
+    - "&7Type: &b{type}"
     - "&7Total: &a{amount}"
     - "&7Count: &e{count}"
     - "&7Remaining: &b{remaining}"
     - "&7Expires: &c{expire}"
     - ""
     - "&eClick to claim!"
-  create-name: "&a&lCreate Red Envelope"
-  create-lore:
-    - "&eClick to create a new red envelope!"
-    - "&7Enter: name, amount, count"
+  back: "&eBack to Red Envelope Hall"
+  create-lucky-name: "&a&lSend Lucky Red Envelope"
+  create-lucky-lore:
+    - "&eClick to create a lucky red envelope!"
+    - "&7Amount randomly split - test your luck!"
+  create-normal-name: "&a&lSend Normal Red Envelope"
+  create-normal-lore:
+    - "&eClick to create a normal red envelope!"
+    - "&7Amount split evenly - same for everyone!"
+  settings-name: "&c&lSettings"
+  settings-title: "&6&lPlayer Settings"
+  settings-lore:
+    - "&eClick to open personal settings!"
+    - "&7- BossBar display"
+    - "&7- Login red envelope reminder"
+  setting-bossbar-name: "&6&lRed Envelope BossBar"
+  setting-bossbar-lore: "&7Whether to show the red envelope progress bar at the top of the screen"
+  setting-login-reminder-name: "&6&lLogin Red Envelope Reminder"
+  setting-login-reminder-lore: "&7Whether to remind unclaimed red envelopes on login"
+  setting-enabled: "&aCurrent: Enabled"
+  setting-disabled: "&cCurrent: Disabled"
+  setting-click-toggle: "&eClick to toggle"
 
 # BossBar progress bar text
 bossbar:
@@ -95,14 +119,17 @@ bossbar:
 
 # Broadcast messages
 broadcast:
-  format: "&6&l🧧 Red Envelope! &e{sender} &7sent &6&l[{name}] &7Total: &a{amount} &7{currency}"
+  format: "&6&l🧧 Lucky Red Envelope! &e{sender} &7sent a lucky red envelope &6&l[{name}] &7Total: &a{amount} &7{currency}"
+  format-normal: "&6&l🧧 Normal Red Envelope! &e{sender} &7sent a normal red envelope &6&l[{name}] &7Total: &a{amount} &7{currency}"
   click-text: "&a&l[Claim Now]"
   hover-text: "&eClick to claim!"
-  envelope-completed: "&6&l🎉 Red Envelope Alert &r&7The red envelope &e{name} &7has been fully claimed! &6{player} &7got the biggest share of &e{amount} &7{currency}!"
+  envelope-completed: "&6&l🎉 Red Envelope Alert &r&7The red envelope &e[{name}] &7has been fully claimed! &6{player} &7got the biggest share of &e{amount} &7{currency}!"
+  envelope-finished: "&6&l🎉 Red Envelope Alert &r&7The red envelope &e[{name}] &7has been fully claimed!"
 
 # Command usage
 command:
-  usage-create: "&cUsage: /sye create <name> <amount> <count>"
+  usage-create: "&cUsage: /sye create <name> <amount> <count> &7(lucky red envelope)"
+  usage-normal: "&cUsage: /sye normal <name> <amount> <count> &7(normal red envelope)"
   usage-ban: "&cUsage: /sye ban <player> <time>"
   usage-ban-time: "&7Time format: 1h=1 hour, 1d=1 day, 1w=1 week"
   usage-unban: "&cUsage: /sye unban <player>"
