@@ -1,5 +1,5 @@
 name: SyExtract
-version: '1.7.0'
+version: '1.8.0'
 main: com.shiyuan.syextract.SyExtractPlugin
 api-version: '1.21'
 author: Shiyuan
@@ -8,7 +8,7 @@ softdepend: [Vault]
 commands:
   syextract:
     description: SyExtract main command
-    usage: /syextract <create|normal|open|ban|unban|reload|broadcast|claim|help>
+    usage: /syextract <create|normal|open|ban|unban|reload|broadcast|claim|confirm|taxcancel|help>
     aliases: [sye, shb]
     permission: syextract.use
   syeop:

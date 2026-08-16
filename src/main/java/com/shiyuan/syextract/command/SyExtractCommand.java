@@ -53,6 +53,8 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
             case "reload", "r" -> handleReload(sender);
             case "broadcast", "br" -> handleBroadcast(sender, args);
             case "claim", "cl" -> handleClaim(sender, args);
+            case "confirm" -> handleConfirm(sender);
+            case "taxcancel" -> handleTaxCancel(sender);
             case "help", "h" -> sendHelp(sender);
             default -> sendHelp(sender);
         }
@@ -61,17 +63,16 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
     }
 
     private void handleCreate(CommandSender sender, String[] args, RedEnvelope.Type type) {
-        if (!(sender instanceof Player player)) {
-            sender.sendMessage(MessageUtil.getMessage("error.no-permission"));
-            return;
-        }
-
         if (!sender.hasPermission("syextract.create")) {
             sender.sendMessage(MessageUtil.getMessage("error.no-permission"));
             return;
         }
 
-        if (!plugin.getBanManager().canCreateEnvelope(player.getUniqueId())) {
+        Player player = sender instanceof Player p ? p : null;
+        boolean fromConsole = player == null;
+
+        // 封禁检查仅针对玩家，控制台不受限制
+        if (player != null && !plugin.getBanManager().canCreateEnvelope(player.getUniqueId())) {
             PlayerBan ban = plugin.getBanManager().getBan(player.getUniqueId());
             sender.sendMessage(MessageUtil.getMessage("error.banned-create",
                 Map.of("expire", DATE_FORMAT.format(new Date(ban.getExpireTime())))));
@@ -120,36 +121,94 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
+        // 控制台发放：不扣费、不收税，直接创建
+        if (fromConsole) {
+            RedEnvelope envelope = plugin.getRedEnvelopeManager().createEnvelope(
+                RedEnvelopeManager.CONSOLE_UUID,
+                plugin.getRedEnvelopeManager().getConsoleSenderName(),
+                name,
+                amount,
+                count,
+                type
+            );
+            sender.sendMessage(MessageUtil.getMessage("success.create-console",
+                Map.of("id", envelope.getShortId(),
+                       "amount", String.format("%.2f", amount),
+                       "count", String.valueOf(count))));
+            return;
+        }
+
         double fee = calculateFee(amount);
-        double totalCost = amount + fee;
+        double tax = plugin.getRedEnvelopeManager().calculateCreateTax(amount);
+        double totalCost = amount + fee + tax;
 
-        if (!plugin.getEconomyManager().hasEnough(player.getUniqueId(), totalCost)) {
+        RedEnvelopeManager.PendingCreation pending = new RedEnvelopeManager.PendingCreation(
+            name, amount, count, type, fee, tax, totalCost);
+
+        // 金额达到收税标准时，先在聊天区弹出确认框，玩家确认后才扣费发放
+        if (tax > 0) {
+            plugin.getRedEnvelopeManager().addPendingCreation(player.getUniqueId(), pending);
+            plugin.getRedEnvelopeManager().sendTaxConfirmMessage(player, pending);
+            return;
+        }
+
+        RedEnvelope envelope = plugin.getRedEnvelopeManager().finalizeCreation(player, pending);
+        if (envelope == null) {
             sender.sendMessage(MessageUtil.getMessage("error.insufficient-balance",
                 Map.of("amount", String.format("%.2f", totalCost))));
             return;
         }
 
-        if (!plugin.getEconomyManager().withdraw(player.getUniqueId(), totalCost)) {
-            sender.sendMessage(MessageUtil.getMessage("error.insufficient-balance",
-                Map.of("amount", String.format("%.2f", totalCost))));
+        plugin.getRedEnvelopeManager().sendCreateSuccessMessage(sender, envelope, amount, fee, totalCost, type);
+    }
+
+    /**
+     * 玩家确认发放含税红包
+     */
+    private void handleConfirm(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(MessageUtil.getMessage("error.player-only"));
             return;
         }
 
-        RedEnvelope envelope = plugin.getRedEnvelopeManager().createEnvelope(
-            player.getUniqueId(),
-            player.getName(),
-            name,
-            amount,
-            count,
-            type
-        );
+        RedEnvelopeManager.PendingCreation pending = plugin.getRedEnvelopeManager().getPendingCreation(player.getUniqueId());
+        if (pending == null) {
+            player.sendMessage(MessageUtil.getMessage("tax.no-pending"));
+            return;
+        }
 
-        String msgKey = type == RedEnvelope.Type.NORMAL ? "success.create-normal" : "success.create";
-        sender.sendMessage(MessageUtil.getMessage(msgKey,
-            Map.of("amount", String.format("%.2f", amount),
-                   "fee", String.format("%.2f", fee),
-                   "total", String.format("%.2f", totalCost),
-                   "id", envelope.getShortId())));
+        plugin.getRedEnvelopeManager().removePendingCreation(player.getUniqueId());
+
+        if (pending.isExpired()) {
+            player.sendMessage(MessageUtil.getMessage("tax.confirm-timeout"));
+            return;
+        }
+
+        RedEnvelope envelope = plugin.getRedEnvelopeManager().finalizeCreation(player, pending);
+        if (envelope == null) {
+            player.sendMessage(MessageUtil.getMessage("error.insufficient-balance",
+                Map.of("amount", String.format("%.2f", pending.totalCost))));
+            return;
+        }
+
+        plugin.getRedEnvelopeManager().sendCreateSuccessMessage(player, envelope,
+            pending.amount, pending.fee, pending.totalCost, pending.type);
+    }
+
+    /**
+     * 玩家取消发放含税红包
+     */
+    private void handleTaxCancel(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(MessageUtil.getMessage("error.player-only"));
+            return;
+        }
+
+        if (plugin.getRedEnvelopeManager().removePendingCreation(player.getUniqueId())) {
+            player.sendMessage(MessageUtil.getMessage("tax.cancelled"));
+        } else {
+            player.sendMessage(MessageUtil.getMessage("tax.no-pending"));
+        }
     }
 
     private void handleOpen(CommandSender sender) {
@@ -360,6 +419,8 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
             if (sender.hasPermission("syextract.create")) {
                 subCommands.add("create");
                 subCommands.add("normal");
+                subCommands.add("confirm");
+                subCommands.add("taxcancel");
             }
             subCommands.add("open");
             if (sender.hasPermission("syextract.ban")) subCommands.add("ban");

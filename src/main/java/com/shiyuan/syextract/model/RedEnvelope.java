@@ -30,6 +30,7 @@ public class RedEnvelope {
     private final Type type;
     private final Set<UUID> claimedPlayers;
     private final Map<UUID, Double> claimedAmounts;
+    private final Map<UUID, Long> claimTimes;
     private int remainingCount;
     private boolean refunded;
 
@@ -51,6 +52,7 @@ public class RedEnvelope {
         this.remainingCount = totalCount;
         this.claimedPlayers = new LinkedHashSet<>();
         this.claimedAmounts = new HashMap<>();
+        this.claimTimes = new LinkedHashMap<>();
         this.type = type;
         this.amounts = generateAmounts(totalAmount, totalCount, type);
         this.refunded = false;
@@ -82,6 +84,7 @@ public class RedEnvelope {
         this.remainingCount = totalCount;
         this.claimedPlayers = new LinkedHashSet<>();
         this.claimedAmounts = new HashMap<>();
+        this.claimTimes = new LinkedHashMap<>();
         this.refunded = refunded;
         this.type = type;
     }
@@ -215,7 +218,26 @@ public class RedEnvelope {
         int index = totalCount - remainingCount - 1;
         double amount = amounts.get(index);
         claimedAmounts.put(playerId, amount);
+        claimTimes.put(playerId, System.currentTimeMillis());
         return amount;
+    }
+
+    /**
+     * 从存档恢复领取记录（保留原始金额与领取时间）
+     */
+    public void restoreClaims(List<UUID> players, List<Double> amounts, List<Long> times) {
+        for (int i = 0; i < players.size(); i++) {
+            UUID playerId = players.get(i);
+            double amount = (i < amounts.size()) ? amounts.get(i) : 0.0;
+            long time = (i < times.size()) ? times.get(i) : createTime;
+            claimedPlayers.add(playerId);
+            claimedAmounts.put(playerId, amount);
+            claimTimes.put(playerId, time);
+            remainingCount--;
+        }
+        if (remainingCount < 0) {
+            remainingCount = 0;
+        }
     }
 
     public boolean hasClaimed(UUID playerId) {
@@ -299,6 +321,24 @@ public class RedEnvelope {
         return new HashMap<>(claimedAmounts);
     }
 
+    public Map<UUID, Long> getClaimTimes() {
+        return new LinkedHashMap<>(claimTimes);
+    }
+
+    /**
+     * 按领取顺序返回领取记录（玩家、金额、时间）
+     */
+    public List<ClaimRecord> getClaimRecords() {
+        List<ClaimRecord> records = new ArrayList<>();
+        for (UUID playerId : claimedPlayers) {
+            records.add(new ClaimRecord(
+                playerId,
+                claimedAmounts.getOrDefault(playerId, 0.0),
+                claimTimes.getOrDefault(playerId, createTime)));
+        }
+        return records;
+    }
+
     public List<Double> getAmounts() {
         return new ArrayList<>(amounts);
     }
@@ -340,6 +380,33 @@ public class RedEnvelope {
 
         public double getAmount() {
             return amount;
+        }
+    }
+
+    /**
+     * 单条领取记录：玩家ID、金额、领取时间
+     */
+    public static class ClaimRecord {
+        private final UUID playerId;
+        private final double amount;
+        private final long time;
+
+        public ClaimRecord(UUID playerId, double amount, long time) {
+            this.playerId = playerId;
+            this.amount = amount;
+            this.time = time;
+        }
+
+        public UUID getPlayerId() {
+            return playerId;
+        }
+
+        public double getAmount() {
+            return amount;
+        }
+
+        public long getTime() {
+            return time;
         }
     }
 }
