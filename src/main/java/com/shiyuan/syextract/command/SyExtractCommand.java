@@ -356,7 +356,7 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
         }
 
         String shortId = args[1].toUpperCase();
-        RedEnvelopeManager.ClaimResult result = plugin.getRedEnvelopeManager().claimEnvelopeByShortId(shortId, player.getUniqueId());
+        RedEnvelopeManager.ClaimResult result = plugin.getRedEnvelopeManager().claimEnvelopeByShortId(shortId, player);
 
         if (result.isSuccess()) {
             if (result.hasTax()) {
@@ -379,6 +379,7 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
             String errorMsg;
             switch (result.getFailReason()) {
                 case ALREADY_CLAIMED -> errorMsg = MessageUtil.getMessage("error.already-claimed");
+                case IP_CLAIMED -> errorMsg = MessageUtil.getMessage("error.ip-claimed");
                 case EXPIRED, FULLY_CLAIMED -> errorMsg = MessageUtil.getMessage("error.envelope-not-found");
                 default -> errorMsg = MessageUtil.getMessage("error.envelope-not-found");
             }
@@ -451,7 +452,7 @@ public class SyExtractCommand implements CommandExecutor, TabCompleter {
                 }
             } else if (subCommand.equals("claim") && sender.hasPermission("syextract.claim")) {
                 if (sender instanceof Player player) {
-                    for (RedEnvelope envelope : plugin.getRedEnvelopeManager().getAvailableEnvelopesForPlayer(player.getUniqueId())) {
+                    for (RedEnvelope envelope : plugin.getRedEnvelopeManager().getAvailableEnvelopesForPlayer(player)) {
                         completions.add(envelope.getShortId());
                     }
                 }

@@ -31,6 +31,7 @@ public class RedEnvelope {
     private final Set<UUID> claimedPlayers;
     private final Map<UUID, Double> claimedAmounts;
     private final Map<UUID, Long> claimTimes;
+    private final Map<UUID, String> claimIps;
     private int remainingCount;
     private boolean refunded;
 
@@ -53,6 +54,7 @@ public class RedEnvelope {
         this.claimedPlayers = new LinkedHashSet<>();
         this.claimedAmounts = new HashMap<>();
         this.claimTimes = new LinkedHashMap<>();
+        this.claimIps = new LinkedHashMap<>();
         this.type = type;
         this.amounts = generateAmounts(totalAmount, totalCount, type);
         this.refunded = false;
@@ -85,6 +87,7 @@ public class RedEnvelope {
         this.claimedPlayers = new LinkedHashSet<>();
         this.claimedAmounts = new HashMap<>();
         this.claimTimes = new LinkedHashMap<>();
+        this.claimIps = new LinkedHashMap<>();
         this.refunded = refunded;
         this.type = type;
     }
@@ -207,7 +210,11 @@ public class RedEnvelope {
         return result;
     }
 
-    public double claim(UUID playerId) {
+    /**
+     * 领取红包
+     * @param ip 领取者的IP地址（用于防小号限制），可为null
+     */
+    public double claim(UUID playerId, String ip) {
         if (isExpired() || remainingCount <= 0 || claimedPlayers.contains(playerId)) {
             return -1;
         }
@@ -219,7 +226,37 @@ public class RedEnvelope {
         double amount = amounts.get(index);
         claimedAmounts.put(playerId, amount);
         claimTimes.put(playerId, System.currentTimeMillis());
+        if (ip != null) {
+            claimIps.put(playerId, ip);
+        }
         return amount;
+    }
+
+    /**
+     * 该IP地址是否已领取过此红包
+     */
+    public boolean hasClaimedIp(String ip) {
+        if (ip == null) {
+            return false;
+        }
+        return claimIps.containsValue(ip);
+    }
+
+    /**
+     * 按领取顺序恢复领取者的IP记录（与claimedPlayers顺序对齐，缺少的记为null跳过）
+     */
+    public void restoreClaimIps(List<String> ips) {
+        int i = 0;
+        for (UUID playerId : claimedPlayers) {
+            if (i >= ips.size()) {
+                break;
+            }
+            String ip = ips.get(i);
+            if (ip != null && !ip.isEmpty()) {
+                claimIps.put(playerId, ip);
+            }
+            i++;
+        }
     }
 
     /**
@@ -323,6 +360,17 @@ public class RedEnvelope {
 
     public Map<UUID, Long> getClaimTimes() {
         return new LinkedHashMap<>(claimTimes);
+    }
+
+    /**
+     * 按领取顺序返回各领取者的IP地址（未记录的为null），供存档使用
+     */
+    public List<String> getClaimIpList() {
+        List<String> ips = new ArrayList<>();
+        for (UUID playerId : claimedPlayers) {
+            ips.add(claimIps.get(playerId));
+        }
+        return ips;
     }
 
     /**

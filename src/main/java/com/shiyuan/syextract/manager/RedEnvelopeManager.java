@@ -217,6 +217,23 @@ public class RedEnvelopeManager implements Listener {
     }
 
     /**
+     * 玩家当前可领取的红包（同时考虑IP限制）
+     */
+    public List<RedEnvelope> getAvailableEnvelopesForPlayer(Player player) {
+        List<RedEnvelope> available = getAvailableEnvelopesForPlayer(player.getUniqueId());
+        if (!isIpLimitEnabled()) {
+            return available;
+        }
+        List<RedEnvelope> filtered = new ArrayList<>();
+        for (RedEnvelope envelope : available) {
+            if (!isBlockedByIpLimit(envelope, player)) {
+                filtered.add(envelope);
+            }
+        }
+        return filtered;
+    }
+
+    /**
      * 定期维护：过期退款、清理已完成红包的BossBar。红包本身保留在历史中，不再删除。
      */
     public void cleanupExpiredEnvelopes() {
@@ -329,23 +346,52 @@ public class RedEnvelopeManager implements Listener {
 
     // ==================== 领取 ====================
 
-    public ClaimResult claimEnvelope(UUID envelopeId, UUID playerId) {
+    /**
+     * 是否开启"同一IP仅能领取一次红包"限制
+     */
+    public boolean isIpLimitEnabled() {
+        return plugin.getConfig().getBoolean("anti-alt.ip-claim-limit", false);
+    }
+
+    /**
+     * 获取玩家IP地址（极端情况下可能为null）
+     */
+    private String getPlayerIp(Player player) {
+        if (player.getAddress() == null || player.getAddress().getAddress() == null) {
+            return null;
+        }
+        return player.getAddress().getAddress().getHostAddress();
+    }
+
+    /**
+     * 检查玩家是否受IP限制无法领取该红包（开关开启且同IP已领取过）
+     */
+    public boolean isBlockedByIpLimit(RedEnvelope envelope, Player player) {
+        if (!isIpLimitEnabled()) {
+            return false;
+        }
+        String ip = getPlayerIp(player);
+        return ip != null && envelope.hasClaimedIp(ip);
+    }
+
+    public ClaimResult claimEnvelope(UUID envelopeId, Player player) {
         RedEnvelope envelope = envelopes.get(envelopeId);
         if (envelope == null) {
             return ClaimResult.fail(ClaimResult.FailReason.NOT_FOUND);
         }
-        return doClaim(envelope, playerId);
+        return doClaim(envelope, player);
     }
 
-    public ClaimResult claimEnvelopeByShortId(String shortId, UUID playerId) {
+    public ClaimResult claimEnvelopeByShortId(String shortId, Player player) {
         RedEnvelope envelope = shortIdMap.get(shortId.toUpperCase());
         if (envelope == null) {
             return ClaimResult.fail(ClaimResult.FailReason.NOT_FOUND);
         }
-        return doClaim(envelope, playerId);
+        return doClaim(envelope, player);
     }
 
-    private ClaimResult doClaim(RedEnvelope envelope, UUID playerId) {
+    private ClaimResult doClaim(RedEnvelope envelope, Player player) {
+        UUID playerId = player.getUniqueId();
         if (envelope.isExpired()) {
             return ClaimResult.fail(ClaimResult.FailReason.EXPIRED);
         }
@@ -355,12 +401,16 @@ public class RedEnvelopeManager implements Listener {
         if (envelope.hasClaimed(playerId)) {
             return ClaimResult.fail(ClaimResult.FailReason.ALREADY_CLAIMED);
         }
+        if (isBlockedByIpLimit(envelope, player)) {
+            return ClaimResult.fail(ClaimResult.FailReason.IP_CLAIMED);
+        }
 
         String senderName = envelope.getSenderName();
         String envelopeName = envelope.getName();
         String shortId = envelope.getShortId();
 
-        double amount = envelope.claim(playerId);
+        // 无论开关是否开启都记录领取IP，便于事后开启限制时立即生效
+        double amount = envelope.claim(playerId, getPlayerIp(player));
         if (amount < 0) {
             return ClaimResult.fail(ClaimResult.FailReason.NOT_FOUND);
         }
@@ -603,7 +653,7 @@ public class RedEnvelopeManager implements Listener {
 
         if (plugin.getPlayerSettingsManager().isLoginReminder(playerId)) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                List<RedEnvelope> available = getAvailableEnvelopesForPlayer(playerId);
+                List<RedEnvelope> available = getAvailableEnvelopesForPlayer(player);
                 if (available.isEmpty()) {
                     return;
                 }
@@ -717,10 +767,15 @@ public class RedEnvelopeManager implements Listener {
                         playerIds.add(UUID.fromString(playerUuid));
                     }
                     envelope.restoreClaims(playerIds, claimedAmounts, claimTimes);
+                    // 恢复领取IP记录（与领取顺序对齐）
+                    List<String> claimedIps = envSection.getStringList("claimedIps");
+                    if (!claimedIps.isEmpty()) {
+                        envelope.restoreClaimIps(claimedIps);
+                    }
                 } else {
                     // 兼容旧版存档：只有领取玩家列表
                     for (String playerUuid : claimedPlayers) {
-                        envelope.claim(UUID.fromString(playerUuid));
+                        envelope.claim(UUID.fromString(playerUuid), null);
                     }
                 }
 
@@ -780,6 +835,12 @@ public class RedEnvelopeManager implements Listener {
                 envSection.set("claimedPlayers", claimedPlayers);
                 envSection.set("claimedAmounts", claimedAmounts);
                 envSection.set("claimTimes", claimTimes);
+                // 保存领取IP记录（与领取顺序对齐，未记录的用空字符串占位）
+                List<String> claimedIps = new ArrayList<>();
+                for (String ip : envelope.getClaimIpList()) {
+                    claimedIps.add(ip != null ? ip : "");
+                }
+                envSection.set("claimedIps", claimedIps);
             }
 
             config.save(dataFile);
@@ -827,6 +888,7 @@ public class RedEnvelopeManager implements Listener {
         public enum FailReason {
             NOT_FOUND,
             ALREADY_CLAIMED,
+            IP_CLAIMED,
             EXPIRED,
             FULLY_CLAIMED
         }

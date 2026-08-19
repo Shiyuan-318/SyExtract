@@ -41,6 +41,7 @@ error:
   invalid-count: "&cInvalid count! Must be between &e{min} &cand &e{max}"
   envelope-not-found: "&cRed envelope not found or expired!"
   already-claimed: "&cYou have already claimed this red envelope!"
+  ip-claimed: "&cThis red envelope can only be claimed once per IP address!"
   no-envelopes: "&cNo red envelopes available!"
   player-not-found: "&cPlayer not found!"
   banned-create: "&cYou are banned from creating red envelopes! Expires: &e{expire}"

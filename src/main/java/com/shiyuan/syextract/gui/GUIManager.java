@@ -57,7 +57,7 @@ public class GUIManager implements Listener {
     }
 
     public void openGUI(Player player, int page) {
-        List<RedEnvelope> availableEnvelopes = plugin.getRedEnvelopeManager().getAvailableEnvelopesForPlayer(player.getUniqueId());
+        List<RedEnvelope> availableEnvelopes = plugin.getRedEnvelopeManager().getAvailableEnvelopesForPlayer(player);
 
         int totalPages = Math.max(1, (int) Math.ceil((double) availableEnvelopes.size() / ITEMS_PER_PAGE));
         if (page < 0) page = 0;
@@ -400,7 +400,7 @@ public class GUIManager implements Listener {
             return;
         }
 
-        RedEnvelopeManager.ClaimResult result = plugin.getRedEnvelopeManager().claimEnvelope(envelopeId, player.getUniqueId());
+        RedEnvelopeManager.ClaimResult result = plugin.getRedEnvelopeManager().claimEnvelope(envelopeId, player);
 
         if (result.isSuccess()) {
             sendClaimSuccessMessage(player, result);
@@ -410,6 +410,7 @@ public class GUIManager implements Listener {
             String errorMsg;
             switch (result.getFailReason()) {
                 case ALREADY_CLAIMED -> errorMsg = MessageUtil.getMessage("error.already-claimed");
+                case IP_CLAIMED -> errorMsg = MessageUtil.getMessage("error.ip-claimed");
                 case EXPIRED, FULLY_CLAIMED -> errorMsg = MessageUtil.getMessage("error.envelope-not-found");
                 default -> errorMsg = MessageUtil.getMessage("error.envelope-not-found");
             }

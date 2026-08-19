@@ -38,6 +38,7 @@ error:
   invalid-count: "&c无效的数量! 必须在 &e{min} &c到 &e{max} &c之间"
   envelope-not-found: "&c红包不存在或已过期!"
   already-claimed: "&c你已经领取过这个红包了!"
+  ip-claimed: "&c同一个IP地址只能领取一次这个红包哦!"
   no-envelopes: "&c当前没有可领取的红包!"
   player-not-found: "&c玩家不存在!"
   banned-create: "&c你已被封禁发放红包权限! 解封时间: &e{expire}"
