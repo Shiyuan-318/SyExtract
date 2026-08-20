@@ -22,6 +22,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.util.*;
 
 public class RedEnvelopeManager implements Listener {
@@ -354,13 +355,44 @@ public class RedEnvelopeManager implements Listener {
     }
 
     /**
-     * 获取玩家IP地址（极端情况下可能为null）
+     * 获取玩家IP地址（已标准化，极端情况下可能为null）
+     * 注意：本机回环地址（127.0.0.1 / ::1）返回null，不参与IP限制。
+     * 因为群组服（BungeeCord/Velocity等）未开启IP转发时，所有玩家都显示为回环地址，
+     * 若参与限制会导致每个红包全服只能被领取一次。
      */
     private String getPlayerIp(Player player) {
         if (player.getAddress() == null || player.getAddress().getAddress() == null) {
             return null;
         }
-        return player.getAddress().getAddress().getHostAddress();
+        InetAddress address = player.getAddress().getAddress();
+        if (address.isLoopbackAddress()) {
+            return null;
+        }
+        return normalizeIp(address.getHostAddress());
+    }
+
+    /**
+     * 标准化IP地址写法，保证同一个地址比较时一定相等：
+     * - 去掉IPv6的网卡标识后缀（如 fe80::1%eth0 -> fe80::1）
+     * - 去掉IPv4映射IPv6的前缀（如 ::ffff:1.2.3.4 -> 1.2.3.4）
+     * - 统一转小写
+     */
+    private String normalizeIp(String ip) {
+        if (ip == null) {
+            return null;
+        }
+        String result = ip.trim().toLowerCase();
+        int zoneIndex = result.indexOf('%');
+        if (zoneIndex >= 0) {
+            result = result.substring(0, zoneIndex);
+        }
+        if (result.startsWith("::ffff:")) {
+            String stripped = result.substring(7);
+            if (stripped.matches("\\d{1,3}(\\.\\d{1,3}){3}")) {
+                result = stripped;
+            }
+        }
+        return result.isEmpty() ? null : result;
     }
 
     /**
@@ -565,6 +597,10 @@ public class RedEnvelopeManager implements Listener {
             if (envelope.hasClaimed(player.getUniqueId())) {
                 continue;
             }
+            // 同IP已领取的玩家（开启IP限制时）不再显示该红包进度条
+            if (isBlockedByIpLimit(envelope, player)) {
+                continue;
+            }
             bossBar.addPlayer(player);
         }
     }
@@ -645,7 +681,7 @@ public class RedEnvelopeManager implements Listener {
         if (plugin.getPlayerSettingsManager().isShowBossBar(playerId)) {
             for (Map.Entry<UUID, BossBar> entry : bossBars.entrySet()) {
                 RedEnvelope envelope = envelopes.get(entry.getKey());
-                if (envelope != null && !envelope.hasClaimed(playerId)) {
+                if (envelope != null && !envelope.hasClaimed(playerId) && !isBlockedByIpLimit(envelope, player)) {
                     entry.getValue().addPlayer(player);
                 }
             }
@@ -767,10 +803,14 @@ public class RedEnvelopeManager implements Listener {
                         playerIds.add(UUID.fromString(playerUuid));
                     }
                     envelope.restoreClaims(playerIds, claimedAmounts, claimTimes);
-                    // 恢复领取IP记录（与领取顺序对齐）
+                    // 恢复领取IP记录（与领取顺序对齐），并统一标准化写法
                     List<String> claimedIps = envSection.getStringList("claimedIps");
                     if (!claimedIps.isEmpty()) {
-                        envelope.restoreClaimIps(claimedIps);
+                        List<String> normalizedIps = new ArrayList<>();
+                        for (String savedIp : claimedIps) {
+                            normalizedIps.add(normalizeIp(savedIp));
+                        }
+                        envelope.restoreClaimIps(normalizedIps);
                     }
                 } else {
                     // 兼容旧版存档：只有领取玩家列表
