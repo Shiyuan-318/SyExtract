@@ -63,13 +63,16 @@ info:
   admin-refund: "&eAdmin deleted your red envelope &6[{name}]&e, unclaimed &6{amount} &ehas been refunded!"
   help:
     - "&6========== &cSyExtract &6=========="
-    - "&e/sye create <name> <amount> <count> &7- Create a red envelope"
+    - "&e/sye &7- Open red envelope GUI"
+    - "&e/sye create <name> <amount> <count> &7- Create a lucky red envelope"
+    - "&e/sye normal <name> <amount> <count> &7- Create a normal red envelope (even split)"
     - "&e/sye open &7- Open red envelope GUI"
     - "&e/sye broadcast <id> &7- Broadcast a red envelope"
     - "&e/sye claim <id> &7- Claim a specific red envelope"
     - "&e/sye ban <player> <time> &7- Ban a player"
     - "&e/sye unban <player> &7- Unban a player"
     - "&e/sye reload &7- Reload configuration"
+    - "&e/sye help &7- Show help"
     - "&6================================"
 
 # Chat input prompts
