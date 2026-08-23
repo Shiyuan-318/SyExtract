@@ -30,6 +30,8 @@ public class RedEnvelope {
     private final Type type;
     private final Set<UUID> claimedPlayers;
     private final Map<UUID, Double> claimedAmounts;
+    private final Map<UUID, Long> claimTimes;
+    private final Map<UUID, String> claimIps;
     private int remainingCount;
     private boolean refunded;
 
@@ -51,6 +53,8 @@ public class RedEnvelope {
         this.remainingCount = totalCount;
         this.claimedPlayers = new LinkedHashSet<>();
         this.claimedAmounts = new HashMap<>();
+        this.claimTimes = new LinkedHashMap<>();
+        this.claimIps = new LinkedHashMap<>();
         this.type = type;
         this.amounts = generateAmounts(totalAmount, totalCount, type);
         this.refunded = false;
@@ -82,6 +86,8 @@ public class RedEnvelope {
         this.remainingCount = totalCount;
         this.claimedPlayers = new LinkedHashSet<>();
         this.claimedAmounts = new HashMap<>();
+        this.claimTimes = new LinkedHashMap<>();
+        this.claimIps = new LinkedHashMap<>();
         this.refunded = refunded;
         this.type = type;
     }
@@ -204,7 +210,11 @@ public class RedEnvelope {
         return result;
     }
 
-    public double claim(UUID playerId) {
+    /**
+     * 领取红包
+     * @param ip 领取者的IP地址（用于防小号限制），可为null
+     */
+    public double claim(UUID playerId, String ip) {
         if (isExpired() || remainingCount <= 0 || claimedPlayers.contains(playerId)) {
             return -1;
         }
@@ -215,7 +225,56 @@ public class RedEnvelope {
         int index = totalCount - remainingCount - 1;
         double amount = amounts.get(index);
         claimedAmounts.put(playerId, amount);
+        claimTimes.put(playerId, System.currentTimeMillis());
+        if (ip != null) {
+            claimIps.put(playerId, ip);
+        }
         return amount;
+    }
+
+    /**
+     * 该IP地址是否已领取过此红包
+     */
+    public boolean hasClaimedIp(String ip) {
+        if (ip == null) {
+            return false;
+        }
+        return claimIps.containsValue(ip);
+    }
+
+    /**
+     * 按领取顺序恢复领取者的IP记录（与claimedPlayers顺序对齐，缺少的记为null跳过）
+     */
+    public void restoreClaimIps(List<String> ips) {
+        int i = 0;
+        for (UUID playerId : claimedPlayers) {
+            if (i >= ips.size()) {
+                break;
+            }
+            String ip = ips.get(i);
+            if (ip != null && !ip.isEmpty()) {
+                claimIps.put(playerId, ip);
+            }
+            i++;
+        }
+    }
+
+    /**
+     * 从存档恢复领取记录（保留原始金额与领取时间）
+     */
+    public void restoreClaims(List<UUID> players, List<Double> amounts, List<Long> times) {
+        for (int i = 0; i < players.size(); i++) {
+            UUID playerId = players.get(i);
+            double amount = (i < amounts.size()) ? amounts.get(i) : 0.0;
+            long time = (i < times.size()) ? times.get(i) : createTime;
+            claimedPlayers.add(playerId);
+            claimedAmounts.put(playerId, amount);
+            claimTimes.put(playerId, time);
+            remainingCount--;
+        }
+        if (remainingCount < 0) {
+            remainingCount = 0;
+        }
     }
 
     public boolean hasClaimed(UUID playerId) {
@@ -299,6 +358,35 @@ public class RedEnvelope {
         return new HashMap<>(claimedAmounts);
     }
 
+    public Map<UUID, Long> getClaimTimes() {
+        return new LinkedHashMap<>(claimTimes);
+    }
+
+    /**
+     * 按领取顺序返回各领取者的IP地址（未记录的为null），供存档使用
+     */
+    public List<String> getClaimIpList() {
+        List<String> ips = new ArrayList<>();
+        for (UUID playerId : claimedPlayers) {
+            ips.add(claimIps.get(playerId));
+        }
+        return ips;
+    }
+
+    /**
+     * 按领取顺序返回领取记录（玩家、金额、时间）
+     */
+    public List<ClaimRecord> getClaimRecords() {
+        List<ClaimRecord> records = new ArrayList<>();
+        for (UUID playerId : claimedPlayers) {
+            records.add(new ClaimRecord(
+                playerId,
+                claimedAmounts.getOrDefault(playerId, 0.0),
+                claimTimes.getOrDefault(playerId, createTime)));
+        }
+        return records;
+    }
+
     public List<Double> getAmounts() {
         return new ArrayList<>(amounts);
     }
@@ -340,6 +428,33 @@ public class RedEnvelope {
 
         public double getAmount() {
             return amount;
+        }
+    }
+
+    /**
+     * 单条领取记录：玩家ID、金额、领取时间
+     */
+    public static class ClaimRecord {
+        private final UUID playerId;
+        private final double amount;
+        private final long time;
+
+        public ClaimRecord(UUID playerId, double amount, long time) {
+            this.playerId = playerId;
+            this.amount = amount;
+            this.time = time;
+        }
+
+        public UUID getPlayerId() {
+            return playerId;
+        }
+
+        public double getAmount() {
+            return amount;
+        }
+
+        public long getTime() {
+            return time;
         }
     }
 }

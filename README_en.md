@@ -197,6 +197,16 @@ The plugin generates the following data files in the `plugins/SyExtract/` direct
 
 ## Changelog
 
+### v1.9.0
+
+- Added "one claim per IP address" toggle (config.yml → `anti-alt.ip-claim-limit`) to prevent alt accounts from farming red envelopes
+- When enabled, each red envelope can only be claimed once per IP address; alt accounts on the same IP will receive a warning message
+- Claim IPs are always recorded and saved with envelope data, so enabling the toggle later takes effect immediately
+- IP claim records survive server restarts
+- When enabled, the GUI lobby, login reminders, boss bars, and command tab-completion automatically filter out envelopes already claimed by the same IP
+- IP addresses are normalized (IPv4-mapped IPv6, zone indices) so the same address is never treated as two different ones
+- Loopback addresses (127.0.0.1) are exempt from the limit, preventing accidental server-wide blocking behind proxies (BungeeCord/Velocity) or during local testing
+
 ### v1.5.0
 
 - Fixed red envelope amount distribution algorithm: switched to the "line-cutting" method to ensure everyone has an equal probability of receiving any amount — no longer does the first claimer get the largest amount

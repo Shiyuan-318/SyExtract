@@ -7,13 +7,30 @@ prefix: "&8[&cSyExtract&8] &r"
 
 # Success messages
 success:
-  create: "&aSuccessfully created red envelope! ID: &e{id} &aDeducted: &e{amount} &a(Fee: &e{fee}&a)"
+  create: "&aSuccessfully created lucky red envelope! ID: &e{id} &aDeducted: &e{total} &a(Envelope: &e{amount}&a, Fee: &e{fee}&a)"
+  create-normal: "&aSuccessfully created normal red envelope! ID: &e{id} &aDeducted: &e{total} &a(Envelope: &e{amount}&a, Fee: &e{fee}&a)"
+  create-console: "&aConsole successfully sent a red envelope! ID: &e{id} &aAmount: &e{amount} &aCount: &e{count} &7(no cost, no tax)"
   claim: "&aCongratulations! You claimed &e{sender}&a's red envelope and received &6{amount} &a{currency}!"
-  claim-with-tax: "&aCongratulations! You claimed &e{sender}&a's red envelope and received &6{amount} &a{currency} &7(tax {taxRate}%: &c{taxAmount} {currency}&7)"
+  claim-with-tax: "&aCongratulations! You claimed &e{sender}&a's red envelope and received &6{amount} &a{currency}!"
   reload: "&aConfiguration reloaded successfully!"
   ban: "&aSuccessfully banned player &e{player}&a, expires: &c{expire}"
   unban: "&aSuccessfully unbanned player &e{player}"
   broadcast: "&aSuccessfully broadcast red envelope &e{id}"
+
+# Tax confirmation (sender-side confirm flow for large envelopes; claimers never see tax info)
+tax:
+  confirm-header: "&e&l========== Red Envelope Tax Confirmation =========="
+  confirm-line1: "&7Envelope name: &f{name} &7Total amount: &e{amount} {currency}"
+  confirm-line2: "&7The envelope reaches the tax threshold of &e{threshold} {currency}&7, taxed at &e{rate}%"
+  confirm-line3: "&7Envelope: &e{amount} &7Fee: &e{fee} &7Tax: &c{tax} &7(all in {currency})"
+  confirm-line4: "&7Total cost if you confirm: &6&l{total} {currency}"
+  confirm-button: "&a&l[Confirm Send]"
+  cancel-button: "&c&l[Cancel Send]"
+  confirm-hover: "&eClick to confirm payment and send the envelope"
+  cancel-hover: "&eClick to cancel this send"
+  no-pending: "&cYou have no pending red envelope to confirm!"
+  confirm-timeout: "&cConfirmation timed out, this send has been cancelled. Please create again!"
+  cancelled: "&7This red envelope send has been cancelled"
 
 # Error messages
 error:
@@ -24,33 +41,44 @@ error:
   invalid-count: "&cInvalid count! Must be between &e{min} &cand &e{max}"
   envelope-not-found: "&cRed envelope not found or expired!"
   already-claimed: "&cYou have already claimed this red envelope!"
+  ip-claimed: "&cThis red envelope can only be claimed once per IP address!"
   no-envelopes: "&cNo red envelopes available!"
   player-not-found: "&cPlayer not found!"
   banned-create: "&cYou are banned from creating red envelopes! Expires: &e{expire}"
   banned-claim: "&cYou are banned from claiming red envelopes! Expires: &e{expire}"
   invalid-time: "&cInvalid time format! Use: 1h, 1d, 1w, etc."
   invalid-id: "&cInvalid red envelope ID!"
+  player-only: "&cThis command can only be run by a player!"
 
 # Info messages
 info:
   refund: "&aYour red envelope &e{name} &ahas expired, unclaimed &6{amount} &acoins have been refunded!"
   no-envelopes-available: "&7No red envelopes available currently"
-  claimed-notify: "&e&l"{player}" &7claimed your &6"{name}" &7, received &a{amount} &7{currency}"
+  claimed-notify: '&e&l"{player}" &7claimed your &6"{name}" &7, received &a{amount} &7{currency}'
   reminder: "&e[Red Envelope Reminder] &7Red envelope &6[{name}] &7is still unclaimed, &a&l[Click to Claim]"
+  setting-enabled: "&aSetting enabled!"
+  setting-disabled: "&cSetting disabled!"
+  login-reminder-header: "&e&l========= Red Envelope Reminder ========="
+  login-reminder-line: "&7- &6[{name}] &7Remaining: &b{remaining} &7| &aClick to claim"
+  admin-refund: "&eAdmin deleted your red envelope &6[{name}]&e, unclaimed &6{amount} &ehas been refunded!"
   help:
     - "&6========== &cSyExtract &6=========="
-    - "&e/sye create <name> <amount> <count> &7- Create a red envelope"
+    - "&e/sye &7- Open red envelope GUI"
+    - "&e/sye create <name> <amount> <count> &7- Create a lucky red envelope"
+    - "&e/sye normal <name> <amount> <count> &7- Create a normal red envelope (even split)"
     - "&e/sye open &7- Open red envelope GUI"
     - "&e/sye broadcast <id> &7- Broadcast a red envelope"
     - "&e/sye claim <id> &7- Claim a specific red envelope"
     - "&e/sye ban <player> <time> &7- Ban a player"
     - "&e/sye unban <player> &7- Unban a player"
     - "&e/sye reload &7- Reload configuration"
+    - "&e/sye help &7- Show help"
     - "&6================================"
 
 # Chat input prompts
 input:
-  create-name: "&ePlease type the red envelope name in chat &7(type cancel to cancel)"
+  create-name: "&ePlease type the lucky red envelope name in chat &7(type cancel to cancel)"
+  create-name-normal: "&ePlease type the normal red envelope name in chat &7(type cancel to cancel)"
   create-amount: "&ePlease enter the total amount &7(type cancel to cancel)"
   create-count: "&ePlease enter the count &7(type cancel to cancel)"
   cancelled: "&7Red envelope creation cancelled"
@@ -68,20 +96,42 @@ gui:
   info-lore: "&7Available: &e{count}"
   previous-page: "&ePrevious Page"
   next-page: "&eNext Page"
-  envelope-name: "&6&l{sender}&e's Red Envelope"
+  envelope-name: "&6&l{sender}&e's Lucky Red Envelope"
+  envelope-name-normal: "&6&l{sender}&e's Normal Red Envelope"
+  type-normal: "&bNormal Envelope"
+  type-lucky: "&bLucky Envelope"
   envelope-lore:
     - "&7Name: &f{name}"
     - "&7ID: &e{id}"
+    - "&7Type: &b{type}"
     - "&7Total: &a{amount}"
     - "&7Count: &e{count}"
     - "&7Remaining: &b{remaining}"
     - "&7Expires: &c{expire}"
     - ""
     - "&eClick to claim!"
-  create-name: "&a&lCreate Red Envelope"
-  create-lore:
-    - "&eClick to create a new red envelope!"
-    - "&7Enter: name, amount, count"
+  back: "&eBack to Red Envelope Hall"
+  create-lucky-name: "&a&lSend Lucky Red Envelope"
+  create-lucky-lore:
+    - "&eClick to create a lucky red envelope!"
+    - "&7Amount randomly split - test your luck!"
+  create-normal-name: "&a&lSend Normal Red Envelope"
+  create-normal-lore:
+    - "&eClick to create a normal red envelope!"
+    - "&7Amount split evenly - same for everyone!"
+  settings-name: "&c&lSettings"
+  settings-title: "&6&lPlayer Settings"
+  settings-lore:
+    - "&eClick to open personal settings!"
+    - "&7- BossBar display"
+    - "&7- Login red envelope reminder"
+  setting-bossbar-name: "&6&lRed Envelope BossBar"
+  setting-bossbar-lore: "&7Whether to show the red envelope progress bar at the top of the screen"
+  setting-login-reminder-name: "&6&lLogin Red Envelope Reminder"
+  setting-login-reminder-lore: "&7Whether to remind unclaimed red envelopes on login"
+  setting-enabled: "&aCurrent: Enabled"
+  setting-disabled: "&cCurrent: Disabled"
+  setting-click-toggle: "&eClick to toggle"
 
 # BossBar progress bar text
 bossbar:
@@ -89,16 +139,96 @@ bossbar:
 
 # Broadcast messages
 broadcast:
-  format: "&6&l🧧 Red Envelope! &e{sender} &7sent &6&l[{name}] &7Total: &a{amount} &7{currency}"
+  format: "&6&l🧧 Lucky Red Envelope! &e{sender} &7sent a lucky red envelope &6&l[{name}] &7Total: &a{amount} &7{currency}"
+  format-normal: "&6&l🧧 Normal Red Envelope! &e{sender} &7sent a normal red envelope &6&l[{name}] &7Total: &a{amount} &7{currency}"
   click-text: "&a&l[Claim Now]"
   hover-text: "&eClick to claim!"
-  envelope-completed: "&6&l🎉 Red Envelope Alert &r&7The red envelope &e{name} &7has been fully claimed! &6{player} &7got the biggest share of &e{amount} &7{currency}!"
+  envelope-completed: "&6&l🎉 Red Envelope Alert &r&7The red envelope &e[{name}] &7has been fully claimed! &6{player} &7got the biggest share of &e{amount} &7{currency}!"
+  envelope-finished: "&6&l🎉 Red Envelope Alert &r&7The red envelope &e[{name}] &7has been fully claimed!"
 
 # Command usage
 command:
-  usage-create: "&cUsage: /sye create <name> <amount> <count>"
+  usage-create: "&cUsage: /sye create <name> <amount> <count> &7(lucky red envelope)"
+  usage-normal: "&cUsage: /sye normal <name> <amount> <count> &7(normal red envelope)"
   usage-ban: "&cUsage: /sye ban <player> <time>"
   usage-ban-time: "&7Time format: 1h=1 hour, 1d=1 day, 1w=1 week"
   usage-unban: "&cUsage: /sye unban <player>"
   usage-broadcast: "&cUsage: /sye broadcast <id>"
   usage-claim: "&cUsage: /sye claim <id>"
+
+# Admin panel
+admin:
+  gui-title: "&c&lRed Envelope Admin Panel"
+  info-name: "&6&lAdmin Info"
+  info-lore: "&7Total envelopes: &e{count} &7Current filter: &e{filtered}"
+  empty-title: "&c&lNo Red Envelopes"
+  empty-lore:
+    - "&7No envelopes match the current filter"
+  envelope-name: "&6&l{sender}&e's Envelope &7- &c{type}"
+  envelope-lore:
+    - "&7Name: &f{name}"
+    - "&7ID: &e{id}"
+    - "&7Type: &b{type}"
+    - "&7Sender: &e{sender}"
+    - "&7Total amount: &a{amount}"
+    - "&7Envelope count: &e{count}"
+    - "&7Claimed: &b{claimed} &7Remaining: &b{remaining}"
+    - "&7Created: &f{create}"
+    - "&7Expires: &c{expire}"
+    - "&7Status: {status}"
+    - ""
+    - "&eClick to view claim details"
+  status-active: "&aActive"
+  status-expired: "&cExpired"
+  status-completed: "&9Fully Claimed"
+  filter-name: "&6&lDisplay Range: &e{mode}"
+  filter-lore:
+    - "&eClick to switch display range"
+    - "&7Cycles: All / Unclaimed / Fully Claimed"
+  filter-all: "All"
+  filter-active: "Unclaimed"
+  filter-completed: "Fully Claimed"
+  sort-field-name: "&6&lSort By: &e{field}"
+  sort-field-lore:
+    - "&eClick to switch sort field"
+    - "&7Cycles: Time / Amount / Count"
+  sort-time: "Time"
+  sort-amount: "Amount"
+  sort-count: "Count"
+  sort-direction-name: "&6&lSort Direction: &e{direction}"
+  sort-direction-lore:
+    - "&eClick to toggle ascending/descending"
+  sort-asc: "Ascending"
+  sort-desc: "Descending"
+  detail-title: "&c&lEnvelope Details &7- &f{name}"
+  detail-info-name: "&6&lEnvelope Info"
+  detail-info-lore:
+    - "&7Name: &f{name}"
+    - "&7ID: &e{id}"
+    - "&7Type: &b{type}"
+    - "&7Sender: &e{sender}"
+    - "&7Total amount: &a{amount}"
+    - "&7Envelope count: &e{count}"
+    - "&7Claimed: &b{claimed} &7Remaining: &b{remaining}"
+    - "&7Created: &f{create}"
+    - "&7Expires: &c{expire}"
+    - "&7Status: {status}"
+  claim-entry-name: "&e{player}"
+  claim-entry-lore:
+    - "&7Claimed amount: &a{amount}"
+    - "&7Claim time: &b{time}"
+  detail-empty-title: "&c&lNo Claim Records"
+  detail-empty-lore:
+    - "&7Nobody has claimed this envelope yet"
+  back-to-list: "&eBack to Envelope List"
+  delete-button-name: "&c&lDelete This Envelope"
+  delete-button-lore:
+    - "&7Click to delete this envelope"
+    - "&7Unclaimed amount will be refunded to the sender"
+  delete-confirm-name: "&c&lClick Again to Confirm Delete"
+  delete-confirm-lore:
+    - "&7About to delete envelope: &f{name} &7(ID: &e{id}&7)"
+    - "&cClick this button again to confirm!"
+  delete-success: "&aSuccessfully deleted envelope &e[{name}]&a (ID: &e{id}&a) Sender: &6{sender}&a, unclaimed amount refunded"
+  delete-fail: "&cFailed to delete envelope &e[{name}]&c (ID: &e{id}&c), it may have been processed"
+  already-deleted: "&cThis envelope has been deleted or no longer exists"

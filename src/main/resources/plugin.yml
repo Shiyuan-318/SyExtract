@@ -8,9 +8,13 @@ softdepend: [Vault]
 commands:
   syextract:
     description: SyExtract main command
-    usage: /syextract <create|normal|open|ban|unban|reload|broadcast|claim|help>
+    usage: /syextract <create|normal|open|ban|unban|reload|broadcast|claim|confirm|taxcancel|help>
     aliases: [sye, shb]
     permission: syextract.use
+  syeop:
+    description: Open admin red envelope management panel
+    usage: /syeop
+    permission: syextract.admin
 
 permissions:
   syextract.use:

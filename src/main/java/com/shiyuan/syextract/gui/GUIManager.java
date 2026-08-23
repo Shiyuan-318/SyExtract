@@ -57,7 +57,7 @@ public class GUIManager implements Listener {
     }
 
     public void openGUI(Player player, int page) {
-        List<RedEnvelope> availableEnvelopes = plugin.getRedEnvelopeManager().getAvailableEnvelopesForPlayer(player.getUniqueId());
+        List<RedEnvelope> availableEnvelopes = plugin.getRedEnvelopeManager().getAvailableEnvelopesForPlayer(player);
 
         int totalPages = Math.max(1, (int) Math.ceil((double) availableEnvelopes.size() / ITEMS_PER_PAGE));
         if (page < 0) page = 0;
@@ -400,7 +400,7 @@ public class GUIManager implements Listener {
             return;
         }
 
-        RedEnvelopeManager.ClaimResult result = plugin.getRedEnvelopeManager().claimEnvelope(envelopeId, player.getUniqueId());
+        RedEnvelopeManager.ClaimResult result = plugin.getRedEnvelopeManager().claimEnvelope(envelopeId, player);
 
         if (result.isSuccess()) {
             sendClaimSuccessMessage(player, result);
@@ -410,6 +410,7 @@ public class GUIManager implements Listener {
             String errorMsg;
             switch (result.getFailReason()) {
                 case ALREADY_CLAIMED -> errorMsg = MessageUtil.getMessage("error.already-claimed");
+                case IP_CLAIMED -> errorMsg = MessageUtil.getMessage("error.ip-claimed");
                 case EXPIRED, FULLY_CLAIMED -> errorMsg = MessageUtil.getMessage("error.envelope-not-found");
                 default -> errorMsg = MessageUtil.getMessage("error.envelope-not-found");
             }
@@ -479,11 +480,14 @@ public class GUIManager implements Listener {
             return;
         }
 
-        player.closeInventory();
-
+        // 修复：先登记会话，再延迟关闭背包。
+        // 直接在点击事件里 closeInventory() 可能中断事件处理，导致会话未登记，
+        // 之后玩家在聊天框输入的内容不会被捕获（表现为无法通过GUI按钮创建红包）。
         CreateSession session = new CreateSession();
         session.type = type;
         createSessions.put(player.getUniqueId(), session);
+
+        Bukkit.getScheduler().runTask(plugin, () -> player.closeInventory());
 
         if (type == RedEnvelope.Type.NORMAL) {
             player.sendMessage(MessageUtil.getMessage("input.create-name-normal"));
@@ -574,35 +578,27 @@ public class GUIManager implements Listener {
 
     private void executeCreate(Player player, String name, double amount, int count, RedEnvelope.Type type) {
         double fee = calculateFee(amount);
-        double totalCost = amount + fee;
+        double tax = plugin.getRedEnvelopeManager().calculateCreateTax(amount);
+        double totalCost = amount + fee + tax;
 
-        if (!plugin.getEconomyManager().hasEnough(player.getUniqueId(), totalCost)) {
+        RedEnvelopeManager.PendingCreation pending = new RedEnvelopeManager.PendingCreation(
+            name, amount, count, type, fee, tax, totalCost);
+
+        // 金额达到收税标准时，先在聊天区弹出确认框，玩家确认后才扣费发放
+        if (tax > 0) {
+            plugin.getRedEnvelopeManager().addPendingCreation(player.getUniqueId(), pending);
+            plugin.getRedEnvelopeManager().sendTaxConfirmMessage(player, pending);
+            return;
+        }
+
+        RedEnvelope envelope = plugin.getRedEnvelopeManager().finalizeCreation(player, pending);
+        if (envelope == null) {
             player.sendMessage(MessageUtil.getMessage("error.insufficient-balance",
                 Map.of("amount", String.format("%.2f", totalCost))));
             return;
         }
 
-        if (!plugin.getEconomyManager().withdraw(player.getUniqueId(), totalCost)) {
-            player.sendMessage(MessageUtil.getMessage("error.insufficient-balance",
-                Map.of("amount", String.format("%.2f", totalCost))));
-            return;
-        }
-
-        RedEnvelope envelope = plugin.getRedEnvelopeManager().createEnvelope(
-            player.getUniqueId(),
-            player.getName(),
-            name,
-            amount,
-            count,
-            type
-        );
-
-        String msgKey = type == RedEnvelope.Type.NORMAL ? "success.create-normal" : "success.create";
-        player.sendMessage(MessageUtil.getMessage(msgKey,
-            Map.of("amount", String.format("%.2f", amount),
-                   "fee", String.format("%.2f", fee),
-                   "total", String.format("%.2f", totalCost),
-                   "id", envelope.getShortId())));
+        plugin.getRedEnvelopeManager().sendCreateSuccessMessage(player, envelope, amount, fee, totalCost, type);
     }
 
     private double calculateFee(double amount) {

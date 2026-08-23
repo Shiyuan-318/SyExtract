@@ -11,6 +11,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.boss.BossBar;
+import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -21,14 +22,26 @@ import org.bukkit.event.player.PlayerJoinEvent;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.util.*;
 
 public class RedEnvelopeManager implements Listener {
+
+    /**
+     * 控制台发放红包时使用的发送者UUID（全零）
+     */
+    public static final UUID CONSOLE_UUID = UUID.fromString("00000000-0000-0000-0000-000000000000");
+
+    /**
+     * 待确认的含税红包发放有效期（毫秒）
+     */
+    private static final long PENDING_CONFIRM_TIMEOUT = 60_000L;
 
     private final SyExtractPlugin plugin;
     private final Map<UUID, RedEnvelope> envelopes;
     private final Map<String, RedEnvelope> shortIdMap;
     private final Map<UUID, BossBar> bossBars;
+    private final Map<UUID, PendingCreation> pendingCreations;
     private final File dataFile;
 
     public RedEnvelopeManager(SyExtractPlugin plugin) {
@@ -36,7 +49,16 @@ public class RedEnvelopeManager implements Listener {
         this.envelopes = new HashMap<>();
         this.shortIdMap = new HashMap<>();
         this.bossBars = new HashMap<>();
+        this.pendingCreations = new HashMap<>();
         this.dataFile = new File(plugin.getDataFolder(), "envelopes.yml");
+    }
+
+    public static boolean isConsoleSender(UUID id) {
+        return CONSOLE_UUID.equals(id);
+    }
+
+    public String getConsoleSenderName() {
+        return plugin.getConfig().getString("red-envelope.console-sender-name", "SERVER");
     }
 
     public RedEnvelope createEnvelope(UUID sender, String senderName, String name, double amount, int count) {
@@ -55,42 +77,88 @@ public class RedEnvelopeManager implements Listener {
         scheduleReminder(envelope);
 
         String typeText = type == RedEnvelope.Type.NORMAL ? "普通红包" : "拼手气红包";
-        plugin.getLogger().info(String.format("玩家 %s 创建了%s [%s]，总额: %.2f，数量: %d，ID: %s",
-            senderName, typeText, name, amount, count, envelope.getShortId()));
+        if (isConsoleSender(sender)) {
+            plugin.getLogger().info(String.format("控制台创建了%s [%s]，总额: %.2f，数量: %d，ID: %s",
+                typeText, name, amount, count, envelope.getShortId()));
+        } else {
+            plugin.getLogger().info(String.format("玩家 %s 创建了%s [%s]，总额: %.2f，数量: %d，ID: %s",
+                senderName, typeText, name, amount, count, envelope.getShortId()));
+        }
 
         return envelope;
     }
 
+    /**
+     * 获取红包（含历史）。过期未领完的红包自动触发退款，但保留在历史中。
+     */
     public RedEnvelope getEnvelope(UUID id) {
         RedEnvelope envelope = envelopes.get(id);
-        if (envelope != null && (envelope.isExpired() || envelope.isFullyClaimed())) {
-            if (envelope.isExpired() && !envelope.isRefunded() && !envelope.isFullyClaimed()) {
-                refundEnvelope(envelope);
-            }
-            removeEnvelope(envelope);
+        if (envelope == null) {
             return null;
         }
+        maintainEnvelope(envelope);
         return envelope;
     }
 
     public RedEnvelope getEnvelopeByShortId(String shortId) {
         RedEnvelope envelope = shortIdMap.get(shortId.toUpperCase());
-        if (envelope != null) {
-            if (envelope.isExpired() || envelope.isFullyClaimed()) {
-                if (envelope.isExpired() && !envelope.isRefunded() && !envelope.isFullyClaimed()) {
-                    refundEnvelope(envelope);
-                }
-                removeEnvelope(envelope);
-                return null;
-            }
+        if (envelope == null) {
+            return null;
         }
+        maintainEnvelope(envelope);
         return envelope;
     }
 
-    private void removeEnvelope(RedEnvelope envelope) {
+    /**
+     * 单个红包的维护：过期退款（仅一次）、移除不再需要的BossBar
+     */
+    private void maintainEnvelope(RedEnvelope envelope) {
+        if (envelope.isExpired() && !envelope.isRefunded() && !envelope.isFullyClaimed()) {
+            refundEnvelope(envelope);
+        }
+        if (envelope.isExpired() || envelope.isFullyClaimed()) {
+            removeBossBar(envelope.getId());
+        }
+    }
+
+    /**
+     * 管理员删除红包：退款给发放者，移除BossBar，从所有数据结构删除（含历史）
+     * @return 删除是否成功
+     */
+    public boolean deleteEnvelope(UUID envelopeId, String operatorName) {
+        RedEnvelope envelope = envelopes.get(envelopeId);
+        if (envelope == null) {
+            return false;
+        }
+
+        // 退款未领取的金额给发放者
+        double unclaimedAmount = envelope.getUnclaimedAmount();
+        if (unclaimedAmount > 0 && !envelope.isRefunded() && !isConsoleSender(envelope.getSender())) {
+            plugin.getEconomyManager().deposit(envelope.getSender(), unclaimedAmount);
+            envelope.setRefunded(true);
+
+            Player sender = plugin.getServer().getPlayer(envelope.getSender());
+            if (sender != null && sender.isOnline()) {
+                sender.sendMessage(MessageUtil.getMessage("info.admin-refund",
+                    Map.of("amount", String.format("%.2f", unclaimedAmount), "name", envelope.getName())));
+            }
+        }
+
+        // 移除BossBar（这会让所有玩家顶部的进度条消失）
+        removeBossBar(envelope.getId());
+
+        // 从数据结构移除
         envelopes.remove(envelope.getId());
         shortIdMap.remove(envelope.getShortId());
-        removeBossBar(envelope.getId());
+
+        // 保存数据
+        saveEnvelopes();
+
+        // 后台日志
+        plugin.getLogger().info(String.format("管理员 %s 删除了红包 [%s](ID:%s)，发放者: %s，退还金额: %.2f",
+            operatorName, envelope.getName(), envelope.getShortId(), envelope.getSenderName(), unclaimedAmount));
+
+        return true;
     }
 
     public void refundEnvelope(RedEnvelope envelope) {
@@ -100,7 +168,9 @@ public class RedEnvelopeManager implements Listener {
 
         double unclaimedAmount = envelope.getUnclaimedAmount();
         if (unclaimedAmount > 0) {
-            plugin.getEconomyManager().deposit(envelope.getSender(), unclaimedAmount);
+            if (!isConsoleSender(envelope.getSender())) {
+                plugin.getEconomyManager().deposit(envelope.getSender(), unclaimedAmount);
+            }
             envelope.setRefunded(true);
 
             Player sender = plugin.getServer().getPlayer(envelope.getSender());
@@ -114,13 +184,30 @@ public class RedEnvelopeManager implements Listener {
         }
     }
 
-    public List<RedEnvelope> getAvailableEnvelopes() {
-        cleanupExpiredEnvelopes();
+    /**
+     * 所有红包（含历史：已领完、已过期），供管理面板使用
+     */
+    public List<RedEnvelope> getAllEnvelopes() {
+        processEnvelopes();
         return new ArrayList<>(envelopes.values());
     }
 
+    /**
+     * 进行中的红包（未过期且未领完），供玩家大厅/广播/补全使用
+     */
+    public List<RedEnvelope> getAvailableEnvelopes() {
+        processEnvelopes();
+        List<RedEnvelope> active = new ArrayList<>();
+        for (RedEnvelope envelope : envelopes.values()) {
+            if (!envelope.isExpired() && !envelope.isFullyClaimed()) {
+                active.add(envelope);
+            }
+        }
+        return active;
+    }
+
     public List<RedEnvelope> getAvailableEnvelopesForPlayer(UUID playerId) {
-        cleanupExpiredEnvelopes();
+        processEnvelopes();
         List<RedEnvelope> available = new ArrayList<>();
         for (RedEnvelope envelope : envelopes.values()) {
             if (!envelope.hasClaimed(playerId) && !envelope.isExpired() && !envelope.isFullyClaimed()) {
@@ -130,23 +217,213 @@ public class RedEnvelopeManager implements Listener {
         return available;
     }
 
-    public ClaimResult claimEnvelope(UUID envelopeId, UUID playerId) {
+    /**
+     * 玩家当前可领取的红包（同时考虑IP限制）
+     */
+    public List<RedEnvelope> getAvailableEnvelopesForPlayer(Player player) {
+        List<RedEnvelope> available = getAvailableEnvelopesForPlayer(player.getUniqueId());
+        if (!isIpLimitEnabled()) {
+            return available;
+        }
+        List<RedEnvelope> filtered = new ArrayList<>();
+        for (RedEnvelope envelope : available) {
+            if (!isBlockedByIpLimit(envelope, player)) {
+                filtered.add(envelope);
+            }
+        }
+        return filtered;
+    }
+
+    /**
+     * 定期维护：过期退款、清理已完成红包的BossBar。红包本身保留在历史中，不再删除。
+     */
+    public void cleanupExpiredEnvelopes() {
+        processEnvelopes();
+    }
+
+    private void processEnvelopes() {
+        for (RedEnvelope envelope : envelopes.values()) {
+            maintainEnvelope(envelope);
+        }
+    }
+
+    // ==================== 创建确认（税收） ====================
+
+    /**
+     * 计算创建红包时的税额：总额达到免税界限则按比例收税，由发放者支付
+     */
+    public double calculateCreateTax(double totalAmount) {
+        double threshold = plugin.getConfig().getDouble("tax.threshold", 10000);
+        if (totalAmount < threshold) {
+            return 0;
+        }
+        double percentage = plugin.getConfig().getDouble("tax.percentage", 0.02);
+        double tax = totalAmount * percentage;
+        return Math.round(tax * 100.0) / 100.0;
+    }
+
+    public void addPendingCreation(UUID playerId, PendingCreation pending) {
+        pendingCreations.put(playerId, pending);
+    }
+
+    public PendingCreation getPendingCreation(UUID playerId) {
+        return pendingCreations.get(playerId);
+    }
+
+    /**
+     * 移除待确认发放
+     * @return 是否存在并被移除
+     */
+    public boolean removePendingCreation(UUID playerId) {
+        return pendingCreations.remove(playerId) != null;
+    }
+
+    /**
+     * 向玩家发送含税发放确认消息（聊天区可点击）
+     */
+    public void sendTaxConfirmMessage(Player player, PendingCreation pending) {
+        double threshold = plugin.getConfig().getDouble("tax.threshold", 10000);
+        double taxRate = plugin.getConfig().getDouble("tax.percentage", 0.02) * 100;
+        String currencyName = plugin.getEconomyManager().getCurrencyName();
+
+        Map<String, String> placeholders = Map.of(
+            "name", pending.name,
+            "amount", String.format("%.2f", pending.amount),
+            "threshold", String.format("%.0f", threshold),
+            "rate", String.format("%.0f", taxRate),
+            "tax", String.format("%.2f", pending.tax),
+            "fee", String.format("%.2f", pending.fee),
+            "total", String.format("%.2f", pending.totalCost),
+            "currency", currencyName);
+
+        player.sendMessage(MessageUtil.getMessage("tax.confirm-header", placeholders));
+        player.sendMessage(MessageUtil.getMessage("tax.confirm-line1", placeholders));
+        player.sendMessage(MessageUtil.getMessage("tax.confirm-line2", placeholders));
+        player.sendMessage(MessageUtil.getMessage("tax.confirm-line3", placeholders));
+        player.sendMessage(MessageUtil.getMessage("tax.confirm-line4", placeholders));
+
+        String confirmText = MessageUtil.getRawMessage("tax.confirm-button", "&a&l[确认发放]");
+        String cancelText = MessageUtil.getRawMessage("tax.cancel-button", "&c&l[取消发放]");
+        String confirmHover = MessageUtil.getRawMessage("tax.confirm-hover", "&e点击确认扣费并发放红包");
+        String cancelHover = MessageUtil.getRawMessage("tax.cancel-hover", "&e点击取消本次发放");
+
+        Component confirmComponent = LegacyComponentSerializer.legacyAmpersand().deserialize(confirmText)
+            .clickEvent(ClickEvent.runCommand("/sye confirm"))
+            .hoverEvent(HoverEvent.showText(LegacyComponentSerializer.legacyAmpersand().deserialize(confirmHover)));
+        Component cancelComponent = LegacyComponentSerializer.legacyAmpersand().deserialize(cancelText)
+            .clickEvent(ClickEvent.runCommand("/sye taxcancel"))
+            .hoverEvent(HoverEvent.showText(LegacyComponentSerializer.legacyAmpersand().deserialize(cancelHover)));
+
+        player.sendMessage(confirmComponent.append(Component.text("  ")).append(cancelComponent));
+    }
+
+    /**
+     * 玩家确认后执行创建：检查余额、扣费、创建红包
+     * @return 创建成功返回红包，余额不足返回null
+     */
+    public RedEnvelope finalizeCreation(Player player, PendingCreation pending) {
+        if (!plugin.getEconomyManager().hasEnough(player.getUniqueId(), pending.totalCost)) {
+            return null;
+        }
+        if (!plugin.getEconomyManager().withdraw(player.getUniqueId(), pending.totalCost)) {
+            return null;
+        }
+        return createEnvelope(player.getUniqueId(), player.getName(),
+            pending.name, pending.amount, pending.count, pending.type);
+    }
+
+    /**
+     * 发送创建成功消息
+     */
+    public void sendCreateSuccessMessage(CommandSender sender, RedEnvelope envelope,
+                                          double amount, double fee, double totalCost, RedEnvelope.Type type) {
+        String msgKey = type == RedEnvelope.Type.NORMAL ? "success.create-normal" : "success.create";
+        sender.sendMessage(MessageUtil.getMessage(msgKey,
+            Map.of("amount", String.format("%.2f", amount),
+                   "fee", String.format("%.2f", fee),
+                   "total", String.format("%.2f", totalCost),
+                   "id", envelope.getShortId())));
+    }
+
+    // ==================== 领取 ====================
+
+    /**
+     * 是否开启"同一IP仅能领取一次红包"限制
+     */
+    public boolean isIpLimitEnabled() {
+        return plugin.getConfig().getBoolean("anti-alt.ip-claim-limit", false);
+    }
+
+    /**
+     * 获取玩家IP地址（已标准化，极端情况下可能为null）
+     * 注意：本机回环地址（127.0.0.1 / ::1）返回null，不参与IP限制。
+     * 因为群组服（BungeeCord/Velocity等）未开启IP转发时，所有玩家都显示为回环地址，
+     * 若参与限制会导致每个红包全服只能被领取一次。
+     */
+    private String getPlayerIp(Player player) {
+        if (player.getAddress() == null || player.getAddress().getAddress() == null) {
+            return null;
+        }
+        InetAddress address = player.getAddress().getAddress();
+        if (address.isLoopbackAddress()) {
+            return null;
+        }
+        return normalizeIp(address.getHostAddress());
+    }
+
+    /**
+     * 标准化IP地址写法，保证同一个地址比较时一定相等：
+     * - 去掉IPv6的网卡标识后缀（如 fe80::1%eth0 -> fe80::1）
+     * - 去掉IPv4映射IPv6的前缀（如 ::ffff:1.2.3.4 -> 1.2.3.4）
+     * - 统一转小写
+     */
+    private String normalizeIp(String ip) {
+        if (ip == null) {
+            return null;
+        }
+        String result = ip.trim().toLowerCase();
+        int zoneIndex = result.indexOf('%');
+        if (zoneIndex >= 0) {
+            result = result.substring(0, zoneIndex);
+        }
+        if (result.startsWith("::ffff:")) {
+            String stripped = result.substring(7);
+            if (stripped.matches("\\d{1,3}(\\.\\d{1,3}){3}")) {
+                result = stripped;
+            }
+        }
+        return result.isEmpty() ? null : result;
+    }
+
+    /**
+     * 检查玩家是否受IP限制无法领取该红包（开关开启且同IP已领取过）
+     */
+    public boolean isBlockedByIpLimit(RedEnvelope envelope, Player player) {
+        if (!isIpLimitEnabled()) {
+            return false;
+        }
+        String ip = getPlayerIp(player);
+        return ip != null && envelope.hasClaimedIp(ip);
+    }
+
+    public ClaimResult claimEnvelope(UUID envelopeId, Player player) {
         RedEnvelope envelope = envelopes.get(envelopeId);
         if (envelope == null) {
             return ClaimResult.fail(ClaimResult.FailReason.NOT_FOUND);
         }
-        return doClaim(envelope, playerId);
+        return doClaim(envelope, player);
     }
 
-    public ClaimResult claimEnvelopeByShortId(String shortId, UUID playerId) {
+    public ClaimResult claimEnvelopeByShortId(String shortId, Player player) {
         RedEnvelope envelope = shortIdMap.get(shortId.toUpperCase());
         if (envelope == null) {
             return ClaimResult.fail(ClaimResult.FailReason.NOT_FOUND);
         }
-        return doClaim(envelope, playerId);
+        return doClaim(envelope, player);
     }
 
-    private ClaimResult doClaim(RedEnvelope envelope, UUID playerId) {
+    private ClaimResult doClaim(RedEnvelope envelope, Player player) {
+        UUID playerId = player.getUniqueId();
         if (envelope.isExpired()) {
             return ClaimResult.fail(ClaimResult.FailReason.EXPIRED);
         }
@@ -156,47 +433,40 @@ public class RedEnvelopeManager implements Listener {
         if (envelope.hasClaimed(playerId)) {
             return ClaimResult.fail(ClaimResult.FailReason.ALREADY_CLAIMED);
         }
+        if (isBlockedByIpLimit(envelope, player)) {
+            return ClaimResult.fail(ClaimResult.FailReason.IP_CLAIMED);
+        }
 
         String senderName = envelope.getSenderName();
         String envelopeName = envelope.getName();
         String shortId = envelope.getShortId();
 
-        double grossAmount = envelope.claim(playerId);
-        if (grossAmount < 0) {
+        // 无论开关是否开启都记录领取IP，便于事后开启限制时立即生效
+        double amount = envelope.claim(playerId, getPlayerIp(player));
+        if (amount < 0) {
             return ClaimResult.fail(ClaimResult.FailReason.NOT_FOUND);
         }
 
         saveEnvelopes();
 
-        double taxAmount = calculateTax(envelope.getTotalAmount(), grossAmount);
-        double netAmount = grossAmount - taxAmount;
-
-        plugin.getEconomyManager().deposit(playerId, netAmount);
+        // 领取时不再收税，玩家获得完整金额
+        plugin.getEconomyManager().deposit(playerId, amount);
 
         updateBossBar(envelope);
         removePlayerFromBossBar(envelope.getId(), playerId);
-        notifySender(envelope, playerId, netAmount);
+        notifySender(envelope, playerId, amount);
 
         String claimerName = getPlayerName(playerId);
-        plugin.getLogger().info(String.format("玩家 %s 领取了红包 [%s](ID:%s)，获得 %.2f（税后 %.2f）",
-            claimerName, envelopeName, shortId, grossAmount, netAmount));
+        plugin.getLogger().info(String.format("玩家 %s 领取了红包 [%s](ID:%s)，获得 %.2f",
+            claimerName, envelopeName, shortId, amount));
 
         if (envelope.isFullyClaimed()) {
-            removeEnvelope(envelope);
+            // 红包保留在历史中，仅移除BossBar并广播
+            removeBossBar(envelope.getId());
             broadcastEnvelopeCompleted(envelope);
         }
 
-        return ClaimResult.success(grossAmount, netAmount, taxAmount, senderName, envelopeName, shortId);
-    }
-
-    private double calculateTax(double totalAmount, double claimAmount) {
-        double threshold = plugin.getConfig().getDouble("tax.threshold", 10000);
-        if (totalAmount < threshold) {
-            return 0;
-        }
-        double percentage = plugin.getConfig().getDouble("tax.percentage", 0.02);
-        double tax = claimAmount * percentage;
-        return Math.round(tax * 100.0) / 100.0;
+        return ClaimResult.success(amount, amount, 0, senderName, envelopeName, shortId);
     }
 
     private void notifySender(RedEnvelope envelope, UUID claimerId, double amount) {
@@ -327,6 +597,10 @@ public class RedEnvelopeManager implements Listener {
             if (envelope.hasClaimed(player.getUniqueId())) {
                 continue;
             }
+            // 同IP已领取的玩家（开启IP限制时）不再显示该红包进度条
+            if (isBlockedByIpLimit(envelope, player)) {
+                continue;
+            }
             bossBar.addPlayer(player);
         }
     }
@@ -407,7 +681,7 @@ public class RedEnvelopeManager implements Listener {
         if (plugin.getPlayerSettingsManager().isShowBossBar(playerId)) {
             for (Map.Entry<UUID, BossBar> entry : bossBars.entrySet()) {
                 RedEnvelope envelope = envelopes.get(entry.getKey());
-                if (envelope != null && !envelope.hasClaimed(playerId)) {
+                if (envelope != null && !envelope.hasClaimed(playerId) && !isBlockedByIpLimit(envelope, player)) {
                     entry.getValue().addPlayer(player);
                 }
             }
@@ -415,7 +689,7 @@ public class RedEnvelopeManager implements Listener {
 
         if (plugin.getPlayerSettingsManager().isLoginReminder(playerId)) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                List<RedEnvelope> available = getAvailableEnvelopesForPlayer(playerId);
+                List<RedEnvelope> available = getAvailableEnvelopesForPlayer(player);
                 if (available.isEmpty()) {
                     return;
                 }
@@ -439,25 +713,6 @@ public class RedEnvelopeManager implements Listener {
                 }
                 player.sendMessage(MessageUtil.colorize("&e&l============================"));
             }, 40L);
-        }
-    }
-
-    public void cleanupExpiredEnvelopes() {
-        Iterator<Map.Entry<UUID, RedEnvelope>> iterator = envelopes.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<UUID, RedEnvelope> entry = iterator.next();
-            RedEnvelope envelope = entry.getValue();
-            if (envelope.isExpired() || envelope.isFullyClaimed()) {
-                if (envelope.isExpired() && !envelope.isRefunded() && !envelope.isFullyClaimed()) {
-                    refundEnvelope(envelope);
-                    plugin.getLogger().info(String.format("红包 [%s](ID:%s) 已过期被清理，发放者: %s，剩余数量: %d",
-                        envelope.getName(), envelope.getShortId(), envelope.getSenderName(),
-                        envelope.getRemainingCount()));
-                }
-                shortIdMap.remove(envelope.getShortId());
-                removeBossBar(envelope.getId());
-                iterator.remove();
-            }
         }
     }
 
@@ -516,10 +771,6 @@ public class RedEnvelopeManager implements Listener {
                     type = RedEnvelope.Type.LUCKY;
                 }
 
-                if (System.currentTimeMillis() > expireTime) {
-                    continue;
-                }
-
                 List<Double> amounts = new ArrayList<>();
                 List<?> rawAmounts = envSection.getList("amounts");
                 if (rawAmounts != null) {
@@ -542,17 +793,39 @@ public class RedEnvelopeManager implements Listener {
                     envelope.setRefunded(true);
                 }
 
+                // 恢复领取记录（含金额与时间），保留完整历史
                 List<String> claimedPlayers = envSection.getStringList("claimedPlayers");
-                for (String playerUuid : claimedPlayers) {
-                    envelope.claim(UUID.fromString(playerUuid));
+                List<Double> claimedAmounts = envSection.getDoubleList("claimedAmounts");
+                List<Long> claimTimes = envSection.getLongList("claimTimes");
+                if (!claimedAmounts.isEmpty() || !claimTimes.isEmpty()) {
+                    List<UUID> playerIds = new ArrayList<>();
+                    for (String playerUuid : claimedPlayers) {
+                        playerIds.add(UUID.fromString(playerUuid));
+                    }
+                    envelope.restoreClaims(playerIds, claimedAmounts, claimTimes);
+                    // 恢复领取IP记录（与领取顺序对齐），并统一标准化写法
+                    List<String> claimedIps = envSection.getStringList("claimedIps");
+                    if (!claimedIps.isEmpty()) {
+                        List<String> normalizedIps = new ArrayList<>();
+                        for (String savedIp : claimedIps) {
+                            normalizedIps.add(normalizeIp(savedIp));
+                        }
+                        envelope.restoreClaimIps(normalizedIps);
+                    }
+                } else {
+                    // 兼容旧版存档：只有领取玩家列表
+                    for (String playerUuid : claimedPlayers) {
+                        envelope.claim(UUID.fromString(playerUuid), null);
+                    }
                 }
 
+                // 历史红包（含已过期、已领完）全部加载，仅进行中的红包创建BossBar
+                envelopes.put(id, envelope);
+                shortIdMap.put(envelope.getShortId(), envelope);
+                if (numericId > maxId) {
+                    maxId = numericId;
+                }
                 if (!envelope.isFullyClaimed() && !envelope.isExpired()) {
-                    envelopes.put(id, envelope);
-                    shortIdMap.put(envelope.getShortId(), envelope);
-                    if (numericId > maxId) {
-                        maxId = numericId;
-                    }
                     createBossBar(envelope);
                 }
             } catch (Exception e) {
@@ -574,11 +847,9 @@ public class RedEnvelopeManager implements Listener {
             FileConfiguration config = new YamlConfiguration();
             ConfigurationSection section = config.createSection("envelopes");
 
+            // 保存所有红包（含历史），记录每个玩家的领取金额与时间
             for (Map.Entry<UUID, RedEnvelope> entry : envelopes.entrySet()) {
                 RedEnvelope envelope = entry.getValue();
-                if (envelope.isExpired() || envelope.isFullyClaimed()) {
-                    continue;
-                }
 
                 ConfigurationSection envSection = section.createSection(entry.getKey().toString());
                 envSection.set("sender", envelope.getSender().toString());
@@ -594,15 +865,59 @@ public class RedEnvelopeManager implements Listener {
                 envSection.set("amounts", envelope.getAmounts());
 
                 List<String> claimedPlayers = new ArrayList<>();
-                for (UUID playerId : envelope.getClaimedPlayers()) {
-                    claimedPlayers.add(playerId.toString());
+                List<Double> claimedAmounts = new ArrayList<>();
+                List<Long> claimTimes = new ArrayList<>();
+                for (RedEnvelope.ClaimRecord record : envelope.getClaimRecords()) {
+                    claimedPlayers.add(record.getPlayerId().toString());
+                    claimedAmounts.add(record.getAmount());
+                    claimTimes.add(record.getTime());
                 }
                 envSection.set("claimedPlayers", claimedPlayers);
+                envSection.set("claimedAmounts", claimedAmounts);
+                envSection.set("claimTimes", claimTimes);
+                // 保存领取IP记录（与领取顺序对齐，未记录的用空字符串占位）
+                List<String> claimedIps = new ArrayList<>();
+                for (String ip : envelope.getClaimIpList()) {
+                    claimedIps.add(ip != null ? ip : "");
+                }
+                envSection.set("claimedIps", claimedIps);
             }
 
             config.save(dataFile);
         } catch (IOException e) {
             plugin.getLogger().severe("保存红包数据失败: " + e.getMessage());
+        }
+    }
+
+    // ==================== 待确认发放 ====================
+
+    /**
+     * 待确认的含税红包发放信息
+     */
+    public static class PendingCreation {
+        public final String name;
+        public final double amount;
+        public final int count;
+        public final RedEnvelope.Type type;
+        public final double fee;
+        public final double tax;
+        public final double totalCost;
+        public final long createdTime;
+
+        public PendingCreation(String name, double amount, int count, RedEnvelope.Type type,
+                               double fee, double tax, double totalCost) {
+            this.name = name;
+            this.amount = amount;
+            this.count = count;
+            this.type = type;
+            this.fee = fee;
+            this.tax = tax;
+            this.totalCost = totalCost;
+            this.createdTime = System.currentTimeMillis();
+        }
+
+        public boolean isExpired() {
+            return System.currentTimeMillis() - createdTime > PENDING_CONFIRM_TIMEOUT;
         }
     }
 
@@ -613,6 +928,7 @@ public class RedEnvelopeManager implements Listener {
         public enum FailReason {
             NOT_FOUND,
             ALREADY_CLAIMED,
+            IP_CLAIMED,
             EXPIRED,
             FULLY_CLAIMED
         }
