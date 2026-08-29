@@ -10,6 +10,8 @@ import com.shiyuan.syextract.manager.LanguageManager;
 import com.shiyuan.syextract.manager.PlayerSettingsManager;
 import com.shiyuan.syextract.manager.RedEnvelopeManager;
 import net.milkbowl.vault.economy.Economy;
+import org.bstats.bukkit.Metrics;
+import org.bstats.charts.SimplePie;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -63,6 +65,17 @@ public class SyExtractPlugin extends JavaPlugin {
         cleanupTask = getServer().getScheduler().runTaskTimer(this, () -> {
             redEnvelopeManager.cleanupExpiredEnvelopes();
         }, 6000L, 6000L);
+
+        // ===== bStats 使用统计 =====
+        // 插件ID: 33711（在 https://bstats.org 上注册 SyExtract 后获取的ID）
+        // bStats 只收集匿名的使用统计（插件版本、服务器软件、在线人数等），不涉及玩家隐私
+        int pluginId = 33711;
+        Metrics metrics = new Metrics(this, pluginId);
+
+        // 上报当前语言配置（中文/英文），方便作者了解玩家群体
+        metrics.addCustomChart(
+            new SimplePie("language", () -> languageManager.getCurrentLanguage())
+        );
 
         getLogger().info("SyExtract Plugin Enabled!");
         getLogger().info("Author: Shiyuan");

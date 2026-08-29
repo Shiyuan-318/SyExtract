@@ -6,8 +6,8 @@ com/shiyuan/syextract/manager/PlayerSettingsManager$PlayerSettings.class
 com/shiyuan/syextract/gui/GUIManager$1.class
 com/shiyuan/syextract/gui/AdminGUIManager$FilterMode.class
 com/shiyuan/syextract/command/SyExtractCommand.class
-com/shiyuan/syextract/gui/AdminGUIManager$SortField.class
 com/shiyuan/syextract/model/RedEnvelope.class
+com/shiyuan/syextract/gui/AdminGUIManager$SortField.class
 com/shiyuan/syextract/manager/RedEnvelopeManager$ClaimResult.class
 com/shiyuan/syextract/command/SyExtractCommand$1.class
 com/shiyuan/syextract/SyExtractPlugin.class

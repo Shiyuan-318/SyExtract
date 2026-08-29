@@ -45,6 +45,13 @@
             <version>1.7</version>
             <scope>provided</scope>
         </dependency>
+        <!-- bStats 使用统计（收集匿名使用数据，帮助作者了解插件使用情况） -->
+        <dependency>
+            <groupId>org.bstats</groupId>
+            <artifactId>bstats-bukkit</artifactId>
+            <version>3.2.1</version>
+            <scope>compile</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -70,6 +77,14 @@
                         </goals>
                         <configuration>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <!-- 把 bStats 的类重定位到我们自己的包名下，
+                                 避免与其他插件在同一个服务器上运行时产生类名冲突 -->
+                            <relocations>
+                                <relocation>
+                                    <pattern>org.bstats</pattern>
+                                    <shadedPattern>com.shiyuan.syextract.libs.bstats</shadedPattern>
+                                </relocation>
+                            </relocations>
                         </configuration>
                     </execution>
                 </executions>
